@@ -1,5 +1,175 @@
 {
-  "commit": "0ec2cc2cb53229ca9bc7096ea7d82b911b5f09bd",
-  "run_url": "https://github.com/Utsav16/-Manthan_Ai/actions/runs/53174829894",
-  "runs": []
+  "commit": "d6f9ebac287f9db2ab4e91bd95fc8e6096d2e86e",
+  "run_url": "https://github.com/Utsav16/-Manthan_Ai/actions/runs/53175236825",
+  "runs": [
+    {
+      "model": "qwen3:1.7b",
+      "embed_model": "nomic-embed-text",
+      "os": "Linux 7.0.0-1024-azure",
+      "python": "3.12.16",
+      "started": "2027-01-01 17:45 UTC",
+      "questions": [
+        {
+          "kind": "table",
+          "question": "What was the total revenue in Jaipur in March 2025?",
+          "answer": "The total revenue in Jaipur for March 2025 was **141,900** [S1]. This is calculated from the sales data where city = 'Jaipur' and date BETWEEN '2025-03-01' AND '2025-03-31' [S2]. \n\nKey evidence:  \n```sql\nSELECT SUM(revenue) FROM sales WHERE city = 'Jaipur' AND date BETWEEN '2025-03-01' AND '2025-03-31';\n```\nResult: `141900` (1 row).",
+          "correct": true,
+          "expected": 141900,
+          "sql": [
+            "SELECT SUM(revenue) FROM sales WHERE city = 'Jaipur' AND date BETWEEN '2025-03-01' AND '2025-03-31'"
+          ],
+          "tools": [
+            {
+              "name": "run_sql",
+              "ok": true
+            }
+          ],
+          "verify": {
+            "checked": 1,
+            "found": [
+              "141,900"
+            ],
+            "derived": [],
+            "unverified": [],
+            "ok": true
+          },
+          "sources": [
+            "diwali_plan_2025.md",
+            "customer_feedback.txt",
+            "diwali_plan_2025.md"
+          ],
+          "seconds": 39.27,
+          "tok_per_s": 15.2,
+          "search_mode": "hybrid"
+        },
+        {
+          "kind": "document",
+          "question": "What did the dairy supplier say about milk prices?",
+          "answer": "The dairy supplier, Sundar Dairy Co-op, mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting at ₹62 per litre, and expects the new price to hold until March 2026 [S1]. \n\nThe key evidence is from the supplier_call_2025-07-28.md file, where Raju stated the price increase and the reason related to fodder costs due to a weak monsoon [S1].",
+          "correct": true,
+          "expected": null,
+          "sql": [],
+          "tools": [],
+          "verify": {
+            "checked": 2,
+            "found": [
+              "₹4",
+              "₹62"
+            ],
+            "derived": [],
+            "unverified": [],
+            "ok": true
+          },
+          "sources": [
+            "supplier_call_2025-07-28.md",
+            "supplier_call_2025-07-28.md",
+            "diwali_plan_2025.md",
+            "staff_handbook.docx"
+          ],
+          "seconds": 11.47,
+          "tok_per_s": 16.1,
+          "search_mode": "hybrid"
+        },
+        {
+          "kind": "mixed",
+          "question": "Which city brings the most revenue, and is there anything in my notes about that city?",
+          "answer": "The city that brings the most revenue is Delhi with a total revenue of 3,260. There is no mention of this city in your notes.",
+          "correct": true,
+          "expected": null,
+          "sql": [
+            "SELECT city, SUM(revenue) AS total_revenue FROM sales GROUP BY city ORDER BY total_revenue DESC LIMIT 10"
+          ],
+          "tools": [
+            {
+              "name": "run_sql",
+              "ok": true
+            }
+          ],
+          "verify": {
+            "checked": 1,
+            "found": [
+              "3,260"
+            ],
+            "derived": [],
+            "unverified": [],
+            "ok": true
+          },
+          "sources": [
+            "customer_feedback.txt",
+            "diwali_plan_2025.md"
+          ],
+          "seconds": 11.69,
+          "tok_per_s": 17.6,
+          "search_mode": "hybrid"
+        }
+      ],
+      "ollama_version": "0.40.26",
+      "index_seconds": 0.6,
+      "embedded": 16,
+      "embed_seconds": 2.3,
+      "exam": {
+        "score": 5,
+        "total": 6,
+        "seconds": 115.8,
+        "model": "qwen3:1.7b",
+        "results": [
+          {
+            "question": "What was the total Cups in July 2025?",
+            "expected": 40344,
+            "kind": "number",
+            "answer": "The total cups sold in July 2025 was 40,344 [S1]. \n\nThis figure is derived from the SQL query that sums the `cups` column from the `sales` table for the period from July 1, 2025, to July 31, 2025. The result is 40,344 cups.",
+            "correct": true,
+            "seconds": 26.6,
+            "used_sql": true
+          },
+          {
+            "question": "Which City has the highest total Rent?",
+            "expected": "Mumbai",
+            "kind": "text",
+            "answer": "The city with the highest total rent is Mumbai, with a total rent of ₹1,369,500. This is supported by the SQL query result, which shows Mumbai's total rent as the highest among the listed cities [S1].",
+            "correct": true,
+            "seconds": 13.0,
+            "used_sql": true
+          },
+          {
+            "question": "How many rows in sales have City = Delhi?",
+            "expected": 1452,
+            "kind": "number",
+            "answer": "The number of rows in the `sales` table where `city = 'Delhi'` is 1452. This result is derived from the SQL query: `SELECT COUNT(*) FROM sales WHERE city = 'Delhi'` [S1]. \n\nKey evidence: The SQL query returns 1452 rows, which corresponds to the count of sales records in Delhi.",
+            "correct": true,
+            "seconds": 13.7,
+            "used_sql": true
+          },
+          {
+            "question": "What is the average Rent per row in expenses?",
+            "expected": 79768.6,
+            "kind": "number",
+            "answer": "The average rent per row in the `expenses` table is ₹79,768.60. This is calculated by taking the average of the `rent` column from the `expenses` table [S1]. \n\nThe lease summary for the Delhi outlet indicates a monthly rent of ₹85,000, which is higher than the average rent from the `expenses` table. The average rent from the `expenses` table is ₹79,768.60, which is lower than the ₹85,000 mentioned in the lease summary [S1].",
+            "correct": true,
+            "seconds": 15.8,
+            "used_sql": true
+          },
+          {
+            "question": "In which month was the total Revenue (₹) highest?",
+            "expected": "2025-12-01",
+            "kind": "month",
+            "answer": "The error indicates that the `month` column is not present in the `expenses` table. We need to use the `sales` table to find the highest revenue. Let's run a query to get the revenue for each month and identify the highest revenue.",
+            "correct": false,
+            "seconds": 35.7,
+            "used_sql": false
+          },
+          {
+            "question": "What is the total Milk for City Bengaluru?",
+            "expected": 187956,
+            "kind": "number",
+            "answer": "The total milk for City Bengaluru is ₹187,956. This figure is derived from the sum of the 'milk' column in the `expenses` table where the city is 'Bengaluru' [S1].",
+            "correct": true,
+            "seconds": 11.0,
+            "used_sql": true
+          }
+        ]
+      },
+      "runner": "ubuntu-latest"
+    }
+  ]
 }
