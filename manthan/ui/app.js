@@ -369,6 +369,7 @@
         h("span", { class: "label", text: pending ? "Running SQL…" : rec.ok === false ? "SQL failed" : "Ran SQL" }),
         h("pre", { text: args.sql || "" }));
       if (rec.ok === false) node.append(h("div", { class: "err", text: rec.error || "" }));
+      for (const f of rec.fixes || []) node.append(h("div", { class: "note", text: "Manthan fixed: " + f }));
       if (rec.result && rec.result.columns) {
         node.append(h("div", { class: "note", text: `${rec.result.row_count}${rec.result.truncated ? "+" : ""} row${rec.result.row_count === 1 ? "" : "s"} · ${rec.result.seconds}s` }));
         node.append(resultTable(rec.result));

@@ -191,3 +191,34 @@ def test_most_relevant_table_comes_first_and_retries_get_a_hint(loaded):
     assert tables[0]["name"] == "sales"
     hint = loaded.brain._column_hint("In which month was the total Revenue highest?", loaded.store.tables())
     assert "revenue is a column of table sales" in hint
+
+
+def test_sql_fixups_widen_a_month_to_the_whole_month():
+    from manthan.brain import sql_fixups
+
+    sql, fixes = sql_fixups("What was the total revenue in Jaipur in March 2025?",
+                            "SELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur'")
+    assert "date >= DATE '2025-03-01' AND date < DATE '2025-04-01'" in sql and fixes
+    sql, fixes = sql_fixups("Sales in Dec 2025?", "SELECT SUM(x) FROM t WHERE d = DATE '2025-12-01'")
+    assert "d < DATE '2026-01-01'" in sql and fixes
+    same, none = sql_fixups("What happened on 1 March 2025?", "SELECT * FROM t WHERE date = '2025-03-01'")
+    assert none == [] and same.endswith("'2025-03-01'")
+    same, none = sql_fixups("Total in March 2025?", "SELECT SUM(x) FROM t WHERE month(date) = 3")
+    assert none == []
+
+
+def test_result_notes_name_row_one_and_case_variants(loaded):
+    from manthan.brain import _result_notes
+
+    res = loaded.router.query("SELECT city, SUM(revenue) AS total FROM sales GROUP BY 1 ORDER BY 2 DESC", who="ai")
+    notes = _result_notes(res)
+    assert "Row 1 (the top of this ordered result): city = Delhi, total = " in notes
+    assert "'Delhi' and 'delhi' differ only in capital letters" in notes
+
+
+def test_month_fixup_is_applied_in_the_sql_first_step(loaded, samples):
+    loaded.ollama.sql_script = lambda messages: {"content": '{"sql": "SELECT SUM(revenue) AS total FROM sales '
+                                                             'WHERE date = \'2025-03-01\' AND city = \'Jaipur\'"}'}
+    res = loaded.brain.answer("What was the total revenue in Jaipur in March 2025?", save=False)
+    rec = res["meta"]["tools"][0]
+    assert rec["fixes"] and rec["result"]["rows"][0][0] == _truth_revenue(samples, "Jaipur", 3)

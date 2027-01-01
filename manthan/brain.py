@@ -335,8 +335,11 @@ class Brain:
             sql = _sql_from_reply(content)
             if not sql:
                 return results
+            sql, fixes = sql_fixups(question, sql)
             text, record = self._run_tool("run_sql", {"sql": sql}, trace, emit)
             record["by"] = "manthan"
+            if fixes:
+                record["fixes"] = fixes
             trace["tools"].append(record)
             if record["ok"]:
                 results.append(f"```sql\n{record['result']['sql']}\n```\n{text}")
@@ -419,7 +422,7 @@ class Brain:
                             trace["evidence_values"].append(v)
                         elif isinstance(v, str):
                             trace["evidence_texts"].append(v)
-                text = res.as_text(30) + f"\n({len(res.rows)}{'+' if res.truncated else ''} rows)"
+                text = res.as_text(30) + f"\n({len(res.rows)}{'+' if res.truncated else ''} rows)" + _result_notes(res)
             except QueryError as exc:
                 names = ", ".join(sorted(self.store.table_names())[:20])
                 record.update(ok=False, error=str(exc))
@@ -501,6 +504,60 @@ class Brain:
         public_meta = {k: v for k, v in meta.items() if k != "trace"}
         emit({"type": "done", "message_id": mid, "content": text, "meta": public_meta})
         return {"message_id": mid, "content": text, "meta": meta}
+
+
+MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+               "november", "december"]
+MONTH_RE = re.compile(r"\b(" + "|".join(m[:3] + m[3:].join(["(?:", ")?"]) for m in MONTH_NAMES) + r")\.?,?\s+(\d{4})\b", re.I)
+
+
+def sql_fixups(question: str, sql: str) -> tuple[str, list[str]]:
+    """Deterministic repairs of known small-model SQL slips, each reported to the user.
+
+    * The question names a whole month ("March 2025") but the query matches only its first day
+      (date = '2025-03-01'): widen it to the whole month."""
+    fixes: list[str] = []
+    for m in MONTH_RE.finditer(question):
+        name, year = m.group(1).lower(), int(m.group(2))
+        month = next(i for i, full in enumerate(MONTH_NAMES, 1) if full.startswith(name[:3]))
+        before = question[max(0, m.start() - 4):m.start()]
+        if re.search(r"\d\s*(st|nd|rd|th)?\s*$", before):      # "1 March 2025" names a day, keep it
+            continue
+        first = f"{year:04d}-{month:02d}-01"
+        nxt = f"{year + (month == 12):04d}-{(month % 12) + 1:02d}-01"
+        rx = re.compile(r"(\b[\w\.\"]+)\s*=\s*(?:DATE\s*)?'" + first + r"'", re.I)
+        if rx.search(sql):
+            sql = rx.sub(lambda g: f"{g.group(1)} >= DATE '{first}' AND {g.group(1)} < DATE '{nxt}'", sql)
+            fixes.append(f"The question asks about all of {m.group(1).title()} {year}, but the query matched only "
+                         f"{first}; Manthan widened it to the whole month.")
+    return sql, fixes
+
+
+def _result_notes(res) -> str:
+    """Plain hints that stop small models misreading a result."""
+    notes = []
+    if len(res.rows) >= 2 and re.search(r"\border\s+by\b", res.sql, re.I):
+        first = ", ".join(f"{c} = {_plain(v)}" for c, v in zip(res.columns, res.rows[0]))
+        notes.append(f"Row 1 (the top of this ordered result): {first}.")
+    for i, col in enumerate(res.columns):
+        seen: dict[str, str] = {}
+        for row in res.rows:
+            v = row[i]
+            if isinstance(v, str):
+                key = v.strip().lower()
+                if key in seen and seen[key] != v:
+                    notes.append(f"Note: '{seen[key]}' and '{v}' differ only in capital letters, so they are separate rows. "
+                                 f"Use the one the question means (usually the larger, correctly spelled one) and "
+                                 f"mention the duplicate spelling as a data problem.")
+                    break
+                seen.setdefault(key, v)
+    return ("\n" + "\n".join(notes)) if notes else ""
+
+
+def _plain(v) -> str:
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return f"{v:,}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
 
 
 def _stems(text: str) -> set[str]:
