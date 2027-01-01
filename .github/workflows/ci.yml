@@ -150,7 +150,8 @@ jobs:
         shell: pwsh
         run: |
           Invoke-WebRequest 'https://ollama.com/download/OllamaSetup.exe' -OutFile "$env:TEMP\OllamaSetup.exe"
-          Start-Process "$env:TEMP\OllamaSetup.exe" -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
+          $proc = Start-Process "$env:TEMP\OllamaSetup.exe" -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -PassThru
+          $proc.WaitForExit()   # not -Wait: that also waits for the tray app the installer starts
           "$env:LOCALAPPDATA\Programs\Ollama" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Start Ollama and download the test models
         shell: bash

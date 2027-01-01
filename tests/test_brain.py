@@ -184,3 +184,10 @@ def test_second_hop_reads_notes_about_what_sql_found(loaded):
     user = loaded.ollama.calls[-1]["messages"][-1]["content"]
     assert "# | city | total" in user and "\n1 | Delhi | " in user      # ranked, numbered rows
     assert any(ch.isdigit() and "," in line for line in user.splitlines() if line.startswith("1 | Delhi") for ch in line)
+
+
+def test_most_relevant_table_comes_first_and_retries_get_a_hint(loaded):
+    tables = loaded.brain.pick_tables("In which month was the total revenue highest?", [], loaded.store.tables())
+    assert tables[0]["name"] == "sales"
+    hint = loaded.brain._column_hint("In which month was the total Revenue highest?", loaded.store.tables())
+    assert "revenue is a column of table sales" in hint

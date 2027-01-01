@@ -95,17 +95,19 @@ class Brain:
         return "\n".join(f"- {m['text']}" for m in mem[-30:]) if mem else "(nothing yet)"
 
     def pick_tables(self, question: str, hits: list[Hit], all_tables: list[dict], limit: int = 8) -> list[dict]:
-        if len(all_tables) <= limit:
-            return all_tables
-        terms = set(query_terms(question))
+        """The most relevant tables first (small models tend to use the first table that looks plausible).
+        A matching measure column ("revenue") counts more than a matching date or category column ("month")."""
+        terms = _stems(question)
         card_rank = {h.locator.replace("table ", ""): i for i, h in enumerate(hits) if h.kind == "table"}
 
         def score(t):
-            words = set(query_terms(" ".join([t["name"], t["file_name"]] + [c["original"] for c in t["columns"]]
-                                             + [str(e) for c in t["columns"] for e in (c.get("examples") or [])])))
-            s = len(terms & words)
+            s = len(_stems(t["name"]) & terms)
+            for c in t["columns"]:
+                if _stems(c["name"] + " " + str(c.get("original") or "")) & terms:
+                    s += 3 if c.get("role") == "measure" else 1
+                s += len(_stems(" ".join(str(e) for e in (c.get("examples") or []))) & terms)
             if t["name"] in card_rank:
-                s += 5 - min(4, card_rank[t["name"]])
+                s += 2 - min(2, card_rank[t["name"]])
             return -s
         return sorted(all_tables, key=score)[:limit]
 
@@ -341,8 +343,20 @@ class Brain:
                 return results
             msgs += [{"role": "assistant", "content": content},
                      {"role": "user", "content": f"That query failed: {record.get('error')}. "
-                                                 f"Write a corrected query using only the tables and columns listed."}]
+                                                 + self._column_hint(question, tables)
+                                                 + "Write a corrected query using only the tables and columns listed."}]
         return results
+
+    @staticmethod
+    def _column_hint(question: str, tables: list[dict]) -> str:
+        """Deterministic help for the retry: which table actually has the columns the question names."""
+        terms = _stems(question)
+        hints = []
+        for t in tables:
+            cols = [c["name"] for c in t["columns"] if _stems(c["name"] + " " + str(c.get("original") or "")) & terms]
+            if cols:
+                hints.append(f"{', '.join(cols)} {'is a column' if len(cols) == 1 else 'are columns'} of table {t['name']}")
+        return ("Hint: " + "; ".join(hints[:4]) + ". ") if hints else ""
 
     # ---- tool loop -----------------------------------------------------------------------
     def _run_rounds(self, model, messages, tools, think, options, trace, emit, cancel, max_rounds: int) -> str:

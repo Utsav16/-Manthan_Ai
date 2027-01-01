@@ -75,7 +75,9 @@ if ($haveOllama) {
   if (-not (Test-Path $ollamaExe)) {
     $setup = Join-Path $env:TEMP 'OllamaSetup.exe'
     Invoke-WebRequest 'https://ollama.com/download/OllamaSetup.exe' -OutFile $setup -UseBasicParsing
-    Start-Process $setup -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
+    # Wait for the installer only: -Wait would also wait for the Ollama tray app it starts, i.e. forever.
+    $proc = Start-Process $setup -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -PassThru
+    $proc.WaitForExit()
   }
   if (Test-Path $ollamaExe) { Say 'Ollama installed.' } else { Say 'Ollama could not be installed automatically. Get it from https://ollama.com/download' }
 }
