@@ -494,10 +494,14 @@ def _excel_cell(v) -> str:
     return str(v)
 
 
-def schema_text(tables: list[dict], number_style: str = "international", limit_tables: int = 8) -> str:
-    """Compact description of the tables for the model's system prompt."""
+def schema_text(tables: list[dict], number_style: str = "international", limit_tables: int = 8,
+                compact: bool = False) -> str:
+    """Description of the tables for the model's prompt. compact=True: one line per table."""
     from manthan.numbers import fmt_number
 
+    if compact:
+        return "\n".join(f"TABLE {t['name']}(" + ", ".join(f"{c['name']} {c['type'].upper()}" for c in t["columns"][:40]) + ")"
+                         for t in tables[:limit_tables])
     blocks = []
     for t in tables[:limit_tables]:
         lines = [f"TABLE {t['name']}  (from {t['file_name']}{' / ' + t['sheet'] if t.get('sheet') else ''}, "

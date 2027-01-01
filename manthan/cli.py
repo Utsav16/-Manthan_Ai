@@ -6,6 +6,7 @@ import argparse
 import importlib
 import importlib.util
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -40,6 +41,7 @@ def _ensure_ollama(c, quiet: bool = False) -> bool:
 
 
 def _prepare(c, quiet: bool = False) -> None:
+    c.databases.connect_all()
     summary = c.indexer.scan()
     if not quiet and (summary["new"] or summary["changed"] or summary["removed"]):
         print(f"(index: {summary['new']} new, {summary['changed']} changed, {summary['removed']} removed)", file=sys.stderr)
@@ -328,7 +330,8 @@ def cmd_exam(args) -> int:
     try:
         _ensure_ollama(c, quiet=args.json)
         _prepare(c, quiet=args.json)
-        qs = make_questions(c.tables, c.store.tables(), n=args.n, seed=args.seed, style=c.settings.number_style)
+        c.databases.connect_all()
+        qs = make_questions(c.router.internal(), c.store.tables(), n=args.n, seed=args.seed, style=c.settings.number_style)
         if not qs:
             print("No tables to write an exam from. Add a CSV or Excel file first.", file=sys.stderr)
             return 1
@@ -357,7 +360,8 @@ def cmd_train(args) -> int:
     c = _core()
     try:
         if args.action == "export":
-            r = export_dataset(c.store, c.tables, c.settings, c.home / "training")
+            r = export_dataset(c.store, c.router.internal(), c.settings, c.home / "training",
+                               blocked=c.databases.blocked_views())
             print(f"wrote {r['examples']} examples ({r['from_feedback']} from feedback, {r['from_exam']} from the exam)")
             print(f"folder: {r['folder']}  (see HOW_TO_TRAIN.md)")
             return 0
@@ -367,6 +371,63 @@ def cmd_train(args) -> int:
         _ensure_ollama(c)
         name = import_gguf(Path(args.file), args.name, c.settings.get("chat_model"), c.ollama)
         print(f"created Ollama model {name}. Compare with: manthan exam, then switch in Settings › Model.")
+        return 0
+    finally:
+        c.close()
+
+
+def cmd_db(args) -> int:
+    from manthan.databases import KINDS, DatabaseError, DatabaseManager
+
+    c = _core()
+    try:
+        if args.action == "list":
+            c.databases.connect_all()
+            rows = c.databases.status()
+            if not rows:
+                print("No databases connected. Example: manthan db add sqlite shop --path shop.sqlite --all-tables")
+            for d in rows:
+                print(f"{d['name']:<14} {d['label']}  ({len(d['tables'])} tables, "
+                      f"{'connected' if d['connected'] else 'not connected'})")
+            return 0
+        if args.action == "remove":
+            args.name = args.name or args.kind       # `manthan db remove shop`
+            db = next((d for d in c.store.databases() if d["name"] == args.name), None)
+            if not db:
+                print("no such database", file=sys.stderr)
+                return 1
+            c.databases.remove(db["id"])
+            print(f"disconnected {args.name}: its tables, findings and saved password were removed")
+            return 0
+        # add
+        if args.kind not in KINDS:
+            print(f"kind must be one of: {', '.join(KINDS)}", file=sys.stderr)
+            return 2
+        server = KINDS[args.kind]["server"]
+        params = ({"host": args.host, "port": args.port or KINDS[args.kind]["port"], "database": args.database,
+                   "user": args.user} if server else {"path": args.path})
+        password = None
+        if server:
+            import getpass
+
+            password = os.environ.get("MANTHAN_DB_PASSWORD") or getpass.getpass(f"Password for {args.user}: ")
+        try:
+            tables = DatabaseManager.inspect(args.kind, params, password)
+            chosen = [t for t in tables if args.all_tables or t["table"] in (args.table or []) or t["name"] in (args.table or [])]
+            if not chosen:
+                print("Tables found (pick with --table, or use --all-tables):")
+                for t in tables:
+                    print("  " + t["table"])
+                return 1
+            result = c.databases.add(args.kind, args.name, params, password, [{"table": t["table"]} for t in chosen],
+                                     args.allow_training)
+        except DatabaseError as exc:
+            print(f"could not connect: {exc}", file=sys.stderr)
+            return 1
+        print(f"connected {result['name']}: {result['tables']} table(s), read-only. Password: {result['password_saved']}.")
+        for t in c.store.tables():
+            if t["name"].startswith(result["name"] + "__"):
+                print(f"  {t['name']}  ({t['n_rows']:,} rows)")
         return 0
     finally:
         c.close()
@@ -410,6 +471,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=7)
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_exam)
+    s = sub.add_parser("db", help="connect a database (read-only): list | add | remove")
+    s.add_argument("action", choices=["list", "add", "remove"])
+    s.add_argument("kind", nargs="?", help="postgres | mysql | sqlite | duckdb (for add)")
+    s.add_argument("name", nargs="?", help="a short name, used as the table prefix")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int)
+    s.add_argument("--database")
+    s.add_argument("--user")
+    s.add_argument("--path", help="the .sqlite / .duckdb file")
+    s.add_argument("--table", action="append", help="a table to include (repeat); default: ask")
+    s.add_argument("--all-tables", action="store_true")
+    s.add_argument("--allow-training", action="store_true", help="allow these tables in training exports")
+    s.set_defaults(func=cmd_db)
     s = sub.add_parser("train", help="export training data or import a fine-tuned model")
     s.add_argument("action", choices=["export", "import"])
     s.add_argument("file", nargs="?")

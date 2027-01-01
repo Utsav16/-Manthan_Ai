@@ -267,8 +267,10 @@
       o.up ? row("ok", `Ollama is running (v${o.version})`, "The local engine that runs the AI model.")
         : o.installed ? row("bad", "Ollama is installed but not running", "Manthan can start it for you.",
           h("button", { class: "btn primary", on: { click: startOllama }, text: "Start Ollama" }))
-          : row("bad", "Ollama is not installed", "Get it free from ollama.com, then reopen Manthan. Everything else works meanwhile.",
-            h("button", { class: "btn", text: "ollama.com", on: { click: () => call("open_url", "https://ollama.com/download") } })),
+          : row("bad", "Ollama is not installed", "It runs the AI model on this computer (free, about 1 GB). Search, Ratna and Vish work meanwhile.",
+            h("div", { style: "display:flex;gap:6px" },
+              h("button", { class: "btn primary", text: "Install Ollama", on: { click: (e) => { e.target.disabled = true; e.target.textContent = "Installing…"; call("install_ollama"); } } }),
+              h("button", { class: "btn", text: "ollama.com", on: { click: () => call("open_url", "https://ollama.com/download") } }))),
       st.chat_ready ? row("ok", `Thinking model ready: ${shortModel(st.chat_model)}`)
         : row(o.up ? "warn" : "", `Thinking model: ${shortModel(st.chat_model)}`, "One-time download.",
           o.up ? h("button", { class: "btn primary", text: "Download", on: { click: () => openSettings("model") } }) : null),
@@ -746,12 +748,14 @@
       h("div", { style: "display:flex; gap:8px; flex-wrap:wrap" },
         h("button", { class: "btn primary", text: "Add folder", on: { click: addFolder } }),
         h("button", { class: "btn", text: "Add files", on: { click: addFiles } }),
+        h("button", { class: "btn", text: "Connect a database", on: { click: () => dbWizard(pane) } }),
         h("button", { class: "btn", text: "Re-scan now", on: { click: async () => { await call("rescan"); toast("Re-scanning…"); } } }),
         S.sampleDir ? h("button", { class: "btn", text: "Add sample data", on: { click: loadSamples } }) : null));
     const list = h("div", { class: "row-list" });
     if (!src.length) list.append(h("div", { class: "empty", text: "Nothing added yet. Tip: you can also drag files or folders onto the window." }));
     for (const s of src) {
       const errs = h("div");
+      if (s.db) { list.append(dbRow(pane, s)); continue; }
       list.append(h("div", { class: "row-item" },
         h("div", { class: "grow" }, h("div", { text: s.path, title: s.path }),
           h("small", { text: `${s.n_files} file${s.n_files === 1 ? "" : "s"} · ${s.n_tables || 0} table file${s.n_tables === 1 ? "" : "s"} · ${s.n_chunks} passages${s.n_errors ? ` · ${s.n_errors} could not be read` : ""}` }), errs),
@@ -762,7 +766,143 @@
         } } }) : null,
         h("button", { class: "btn danger", text: "Remove", on: { click: async () => { await call("remove_source", s.id); toast("Removed. Its index was deleted too."); refreshSettingsPane(); debounceInsights(); } } })));
     }
-    pane.append(list, h("p", { class: "sub", text: "Reads: CSV, TSV, Excel (.xlsx), PDF (with text), Word (.docx), PowerPoint (.pptx), Markdown, text, HTML, JSON. Scanned PDFs (images only) are skipped." }));
+    pane.append(list, h("p", { class: "sub", text: "Reads: CSV, TSV, Excel (.xlsx), PDF (with text), Word (.docx), PowerPoint (.pptx), Markdown, text, HTML, JSON, and databases (PostgreSQL, MySQL/MariaDB, SQLite, DuckDB). Scanned PDFs (images only) are skipped." }),
+      h("button", { class: "linkish", text: "Show the query log (every SQL query the AI ran)", on: { click: () => auditView(pane) } }));
+  }
+
+  function dbRow(pane, s) {
+    const d = s.db;
+    const status = d.connected ? h("span", { class: "chip" }, h("span", { class: "dot ok" }), "connected · read-only")
+      : h("span", { class: "chip" }, h("span", { class: "dot bad" }), "not connected");
+    const extra = h("div");
+    const server = d.kind === "postgres" || d.kind === "mysql";
+    if (!d.connected) {
+      const pw = h("input", { type: "password", placeholder: "Password", "aria-label": "Password", style: "border:1px solid var(--line-strong);border-radius:8px;padding:4px 8px" });
+      extra.append(h("div", { class: "err", text: d.error || "" }), h("div", { style: "display:flex;gap:6px;margin-top:6px" }, server ? pw : null,
+        h("button", { class: "btn", text: "Reconnect", on: { click: async () => {
+          const r = await call("db_reconnect", d.id, pw.value || null);
+          if (r.error) toast(r.error, 6000); else { toast("Connected."); refreshSettingsPane(); debounceInsights(); }
+        } } })));
+    }
+    return h("div", { class: "row-item", style: "align-items:flex-start" },
+      h("div", { class: "grow" }, h("div", null, h("b", { text: d.name }), " ", status),
+        h("small", { text: `${d.label} · ${d.tables.length} table${d.tables.length === 1 ? "" : "s"} · ${d.allow_training ? "allowed" : "not used"} in training exports${server ? ` · password ${d.password === "saved" ? "in your keychain" : "not saved"}` : ""}` }), extra),
+      d.connected ? h("button", { class: "btn", text: "Tables & privacy", on: { click: () => dbTablesStep(pane, { editId: d.id }) } }) : null,
+      h("button", { class: "btn danger", text: "Remove", on: { click: async () => {
+        await call("remove_source", s.id); toast("Disconnected. Its tables, findings and saved password were removed."); refreshSettingsPane(); debounceInsights();
+      } } }));
+  }
+
+  async function dbWizard(pane) {
+    const kinds = await call("db_kinds");
+    const closeBtn = pane.querySelector(".close");
+    clear(pane); if (closeBtn) pane.append(closeBtn);
+    pane.append(h("h4", { text: "Connect a database" }),
+      h("p", { class: "sub", text: "Manthan becomes an AI for your database, on this computer. It opens the database read-only, the AI sees only the tables and columns you tick, sensitive columns can be masked or hidden, and every query is checked before it runs and written to a log." }));
+    const form = h("div");
+    const typeRow = h("div", { class: "cards", style: "grid-template-columns:repeat(4,1fr);margin:6px 0 16px" });
+    let kind = "postgres";
+    const draw = () => {
+      clear(form);
+      const k = kinds[kind];
+      const field = (label, input) => h("div", { class: "field" }, h("label", { text: label }), input);
+      const inp = (attrs) => h("input", Object.assign({ type: "text", style: "border:1px solid var(--line-strong);border-radius:8px;padding:6px 8px" }, attrs));
+      const f = {
+        name: inp({ placeholder: "shop" }),
+        host: inp({ value: "127.0.0.1" }), port: inp({ value: String(k.port || "") }), database: inp({ placeholder: "database name" }),
+        user: inp({ placeholder: "a read-only user" }), password: inp({ type: "password" }), path: inp({ placeholder: "C:\\path\\to\\file.sqlite" }),
+      };
+      form.append(field("Name in Manthan (used as a prefix, e.g. shop__orders)", f.name));
+      if (k.server) {
+        form.append(h("div", { style: "display:grid;grid-template-columns:2fr 1fr;gap:10px" }, field("Host", f.host), field("Port", f.port)),
+          field("Database", f.database), h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:10px" }, field("User", f.user), field("Password", f.password)),
+          h("p", { class: "sub", text: "Tip: create a read-only database user for Manthan. The password is kept in your system's keychain, never in Manthan's files, and never shown to the AI." }));
+      } else {
+        form.append(field("File", h("div", { style: "display:flex;gap:6px" }, f.path,
+          h("button", { class: "btn", text: "Browse", on: { click: async () => { const p = await call("db_pick_file"); if (p) { f.path.value = p; if (!f.name.value) f.name.value = p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""); } } } }))));
+      }
+      const err = h("div", { class: "err" });
+      const go = h("button", { class: "btn primary", text: "Connect and list tables", on: { click: async () => {
+        clear(err); go.disabled = true; go.textContent = "Connecting…";
+        const params = k.server ? { host: f.host.value.trim(), port: parseInt(f.port.value, 10) || k.port, database: f.database.value.trim(), user: f.user.value.trim() }
+          : { path: f.path.value.trim() };
+        const r = await call("db_inspect", kind, params, f.password.value || null);
+        go.disabled = false; go.textContent = "Connect and list tables";
+        if (r.error) { err.textContent = r.error; return; }
+        dbTablesStep(pane, { kind, name: f.name.value.trim() || params.database || "db", params, password: f.password.value || null, tables: r.tables });
+      } } });
+      form.append(go, err);
+    };
+    for (const [key, k] of Object.entries(kinds)) {
+      typeRow.append(h("button", { class: "card" + (key === kind ? " on" : ""), style: key === kind ? "border-color:var(--accent)" : null,
+        on: { click: () => { kind = key; typeRow.querySelectorAll(".card").forEach((c) => { c.style.borderColor = ""; }); typeRow.querySelector(`[data-k="${key}"]`).style.borderColor = "var(--accent)"; draw(); } },
+        "data-k": key }, h("div", { class: "k", text: k.label }), h("div", { class: "d", text: k.server ? "server" : "file on this computer" })));
+    }
+    pane.append(typeRow, form);
+    draw();
+  }
+
+  async function dbTablesStep(pane, ctx) {
+    let tables = ctx.tables, allow = false, name = ctx.name, label = "";
+    if (ctx.editId) {
+      const r = await call("db_tables", ctx.editId);
+      if (r.error) { toast(r.error, 6000); return; }
+      tables = r.tables; allow = r.allow_training; name = r.name; label = r.label;
+    }
+    const closeBtn = pane.querySelector(".close");
+    clear(pane); if (closeBtn) pane.append(closeBtn);
+    pane.append(h("h4", { text: ctx.editId ? `Tables & privacy: ${name}` : "Choose what the AI may see" }),
+      h("p", { class: "sub", text: (label ? label + ". " : "") + "Tick tables. For each column choose Show, Mask (shown as a stable pseudonym like masked-3f2a9c1e, so counts and joins still work) or Hide. Sensitive-looking columns are already masked or hidden." }));
+    const rows = [];
+    const list = h("div", { class: "row-list" });
+    for (const t of tables) {
+      const tick = h("input", { type: "checkbox", checked: (ctx.editId ? t.selected : tables.length <= 12) ? true : null });
+      const cols = h("div", { style: "display:none;margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px" });
+      cols.style.display = "none";
+      const selects = {};
+      for (const c of t.columns) {
+        const sel = h("select", { style: "border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px" });
+        for (const [v, l] of [["show", "Show"], ["mask", "Mask"], ["hide", "Hide"]]) sel.append(h("option", { value: v, text: l, selected: c.policy === v ? true : null }));
+        selects[c.name] = sel;
+        cols.append(h("div", { style: "display:flex;align-items:center;gap:6px;font-size:12.5px" }, sel, h("span", { text: `${c.name}` }), h("small", { style: "color:var(--ink-3)", text: c.type })));
+      }
+      const masked = t.columns.filter((c) => c.policy !== "show").length;
+      rows.push({ t, tick, selects });
+      list.append(h("div", { class: "row-item", style: "display:block" },
+        h("div", { style: "display:flex;align-items:center;gap:10px" }, tick, h("div", { class: "grow" }, h("div", { text: t.table }),
+          h("small", { text: `${t.columns.length} columns${masked ? ` · ${masked} masked or hidden` : ""}` })),
+          h("button", { class: "linkish", text: "Columns", on: { click: () => { cols.style.display = cols.style.display === "none" ? "grid" : "none"; } } })),
+        cols));
+    }
+    const allowBox = h("input", { type: "checkbox", checked: allow ? true : null });
+    const err = h("div", { class: "err" });
+    const save = h("button", { class: "btn primary", text: ctx.editId ? "Save" : "Connect these tables", on: { click: async () => {
+      const selections = rows.filter((r) => r.tick.checked).map((r) => ({ table: r.t.table, columns: Object.fromEntries(Object.entries(r.selects).map(([k, s]) => [k, s.value])) }));
+      if (!selections.length) { err.textContent = "Tick at least one table."; return; }
+      save.disabled = true; save.textContent = "Reading the tables…";
+      const r = ctx.editId ? await call("db_update", ctx.editId, selections, allowBox.checked)
+        : await call("db_add", ctx.kind, name, ctx.params, ctx.password, selections, allowBox.checked);
+      save.disabled = false; save.textContent = ctx.editId ? "Save" : "Connect these tables";
+      if (r.error) { err.textContent = r.error; return; }
+      toast(ctx.editId ? "Saved." : `Connected ${r.tables} table${r.tables === 1 ? "" : "s"}. Ratna & Vish are on their way.`);
+      debounceInsights(); settingsTab = "data"; refreshSettingsPane();
+    } } });
+    pane.append(list, h("label", { class: "switch", style: "margin:6px 0 14px" }, allowBox, h("span", { class: "track" }), "Allow these tables in training exports (off = they never leave this computer, even if you train on Kaggle)"),
+      h("div", { style: "display:flex;gap:8px" }, save, h("button", { class: "btn", text: "Cancel", on: { click: () => refreshSettingsPane() } })), err);
+  }
+
+  async function auditView(pane) {
+    const rows = await call("db_audit", 200);
+    const closeBtn = pane.querySelector(".close");
+    clear(pane); if (closeBtn) pane.append(closeBtn);
+    pane.append(h("h4", { text: "Query log" }), h("p", { class: "sub", text: "Every SQL query the AI wrote, newest first, with where it ran and whether Manthan allowed it. Stored in logs/queries.jsonl in Manthan's data folder." }));
+    if (!rows.length) pane.append(h("div", { class: "empty", text: "No queries yet." }));
+    for (const e of rows) {
+      pane.append(h("div", { class: "step" + (e.ok ? "" : " bad"), style: "margin-bottom:8px" },
+        h("div", { class: "note", text: `${e.time} · ${e.source} · ${e.ok ? `${e.rows} rows · ${e.seconds}s` : "blocked: " + (e.error || "")}` }),
+        h("pre", { text: e.sql })));
+    }
+    pane.append(h("button", { class: "btn", text: "Back", on: { click: () => refreshSettingsPane() } }));
   }
 
   function renderPullProgress(e) {

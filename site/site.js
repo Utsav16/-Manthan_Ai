@@ -51,7 +51,8 @@
     const runs = el("div", "runs");
     for (const run of data.runs || []) {
       const c = el("div", "run");
-      c.append(el("div", "os", run.os || run.runner));
+      c.append(el("div", "os", (run.os || run.runner) + (run.offline ? " · internet cut off" : "")));
+      if (run.offline) c.append(el("small", null, run.internet_reachable === false ? "✓ verified: no internet during this run" : ""));
       if (run.exam) c.append(el("div", "score", `${run.exam.score} / ${run.exam.total}`), el("small", null, "Pariksha: exam questions written from the sample tables, graded against SQL"));
       const speeds = (run.questions || []).map((q) => q.tok_per_s).filter(Boolean);
       const avg = speeds.length ? (speeds.reduce((a, b) => a + b, 0) / speeds.length).toFixed(1) : "?";

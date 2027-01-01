@@ -49,8 +49,8 @@ def _norm_messages(messages: list[dict]) -> list[dict]:
     return out
 
 
-def system_prompt(store, settings) -> tuple[str, list[dict]]:
-    tables = store.tables()
+def system_prompt(store, settings, blocked: set[str] | None = None) -> tuple[str, list[dict]]:
+    tables = [t for t in store.tables() if t["name"].lower() not in (blocked or set())]
     has_docs = any(f["kind"] == "doc" for f in store.files())
     system = SYSTEM.format(
         today=dt.date.today().strftime("%A, %d %B %Y"), deep="", sql_tips=SQL_TIPS if tables else "",
@@ -61,24 +61,34 @@ def system_prompt(store, settings) -> tuple[str, list[dict]]:
     return system, tools
 
 
-def sql_system_prompt(store, settings) -> str:
-    return SQL_SYSTEM.format(schema=schema_text(store.tables()[:8], settings.number_style),
+def sql_system_prompt(store, settings, blocked: set[str] | None = None) -> str:
+    tables = [t for t in store.tables() if t["name"].lower() not in (blocked or set())]
+    return SQL_SYSTEM.format(schema=schema_text(tables[:8], settings.number_style),
                              today=dt.date.today().strftime("%d %B %Y"))
 
 
-def export_dataset(store, tables: TableStore, settings, out_dir: Path, n_synthetic: int = 300) -> dict:
+def export_dataset(store, tables: TableStore, settings, out_dir: Path, n_synthetic: int = 300,
+                   blocked: set[str] | None = None) -> dict:
     """Two kinds of examples, matching the two model calls Manthan makes:
     * "sql":    question -> {"sql": ...}   (the step small models most need to learn)
     * "answer": question + exact SQL results (+ passages) -> a short, grounded answer
     They come from your feedback (👍 answers, corrections) and from exam questions with exact SQL."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    system, tools = system_prompt(store, settings)
-    sql_system = sql_system_prompt(store, settings)
+    system, tools = system_prompt(store, settings, blocked)
+    sql_system = sql_system_prompt(store, settings, blocked)
     has_docs = any(f["kind"] == "doc" for f in store.files())
     records, n_feedback, n_synth = [], 0, 0
 
+    blocked = {b.lower() for b in (blocked or set())}
+
+    def uses_blocked(meta: dict) -> bool:  # answers built on a database that is not allowed in training
+        text = " ".join(str((t.get("args") or {}).get("sql") or "") for t in meta.get("tools", [])).lower()
+        return any(b in text for b in blocked)
+
     for pair in store.feedback_pairs():
         meta = pair.get("meta") or {}
+        if blocked and uses_blocked(meta):
+            continue
         trace = meta.get("trace")
         final = pair["correction"] if pair.get("correction") else (pair["answer"] if pair["rating"] > 0 else None)
         if not trace or not final:
@@ -96,7 +106,8 @@ def export_dataset(store, tables: TableStore, settings, out_dir: Path, n_synthet
                                     "source": "feedback", "kind": "sql"})
                     break
 
-    questions = make_questions(tables, store.tables(), n=n_synthetic, seed=11, style=settings.number_style)
+    allowed_tables = [t for t in store.tables() if t["name"].lower() not in blocked]
+    questions = make_questions(tables, allowed_tables, n=n_synthetic, seed=11, style=settings.number_style)
     for q in questions:
         try:
             res = tables.query(q.sql, max_rows=50)

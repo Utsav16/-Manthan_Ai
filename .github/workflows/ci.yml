@@ -34,7 +34,7 @@ jobs:
           node-version: "22"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -q -m "not ollama" --junitxml=report.xml
+      - run: python -m pytest -q -m "not ollama and not dbserver" --junitxml=report.xml
       - if: always()
         run: python scripts/ci_annotate.py report.xml
 
@@ -84,6 +84,42 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a python scripts/ci_smoke.py --window
 
+  databases:
+    name: database connections (PostgreSQL + MySQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: owner-pass
+          POSTGRES_DB: shop
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: owner-pass
+          MYSQL_DATABASE: shop
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -powner-pass" --health-interval 5s --health-timeout 5s --health-retries 40
+    env:
+      PYTHONIOENCODING: utf-8
+      MANTHAN_PG_HOST: 127.0.0.1
+      MANTHAN_PG_PASSWORD: owner-pass
+      MANTHAN_MYSQL_HOST: 127.0.0.1
+      MANTHAN_MYSQL_PASSWORD: owner-pass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest -q -m dbserver tests/test_databases_server.py --junitxml=db.xml
+      - if: always()
+        run: python scripts/ci_annotate.py db.xml
+
   e2e:
     name: real model end to end (${{ matrix.os }})
     strategy:
@@ -126,13 +162,32 @@ jobs:
           ollama list
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest -q -s -m ollama tests/test_e2e_ollama.py --junitxml=e2e.xml
+      - name: Prove it works with the internet cut off (Linux network namespace with only loopback)
+        if: runner.os == 'Linux'
+        run: |
+          PY="$(which python)"
+          MODELS="$(sudo find / -type d -path '*/.ollama/models' 2>/dev/null | head -1)"
+          echo "models: $MODELS"
+          sudo -E unshare --net bash -c "
+            ip link set lo up
+            if curl -s --max-time 5 https://ollama.com > /dev/null; then echo 'internet is still reachable'; exit 1; fi
+            echo 'internet is cut off'
+            OLLAMA_MODELS='$MODELS' OLLAMA_HOST=127.0.0.1:11434 ollama serve > /tmp/ollama-offline.log 2>&1 &
+            for i in \$(seq 1 60); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
+            MANTHAN_E2E_OFFLINE=1 MANTHAN_E2E_EXAM=3 MANTHAN_E2E_REPORT='$GITHUB_WORKSPACE/e2e-offline.json' \
+              '$PY' -m pytest -q -s -m ollama tests/test_e2e_ollama.py -p no:cacheprovider --junitxml='$GITHUB_WORKSPACE/e2e-offline.xml'
+          "
       - if: always()
         run: python scripts/ci_annotate.py e2e.xml e2e-${{ matrix.os }}.json
+      - if: always() && runner.os == 'Linux'
+        run: python scripts/ci_annotate.py e2e-offline.xml e2e-offline.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-${{ matrix.os }}
-          path: e2e-${{ matrix.os }}.json
+          path: |
+            e2e-${{ matrix.os }}.json
+            e2e-offline.json
           if-no-files-found: ignore
 
   publish-run:
@@ -162,6 +217,9 @@ jobs:
               r = json.load(open(f, encoding="utf-8"))
               r["runner"] = os.path.basename(f)[4:-5]
               runs.append(r)
+          if not runs:
+              print("no reports (cancelled run?): keeping the previous published run")
+              raise SystemExit(0)
           out = {"commit": os.environ["GITHUB_SHA"], "run_url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}", "runs": runs}
           json.dump(out, open("pages/data/ci-run.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
           print(len(runs), "runs written")

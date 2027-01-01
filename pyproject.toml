@@ -24,6 +24,7 @@ dependencies = [
   "numpy>=1.24",
   "openpyxl>=3.1",
   "pypdf>=4.0",
+  "keyring>=24",
 ]
 
 [project.optional-dependencies]
@@ -48,4 +49,7 @@ manthan = ["ui/*", "assets/*", "samples/*", "samples/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["ollama: needs a running Ollama server with the test models (end-to-end)"]
+markers = [
+  "ollama: needs a running Ollama server with the test models (end-to-end)",
+  "dbserver: needs real PostgreSQL / MySQL servers (CI service containers)",
+]

@@ -215,6 +215,12 @@ class Brain:
             if tables and self.looks_tabular(question, tables, doc_hits):
                 emit({"type": "status", "text": "Writing SQL for your tables…"})
                 sql_results = self._sql_first(model, question, tables, history, trace, emit, cancel, thinking_model)
+            pure_table = bool(sql_results) and not NOTES_RE.search(question)
+            if pure_table:  # a smaller prompt is a faster answer: short table list, no unrelated passages
+                system = SYSTEM.format(
+                    today=dt.date.today().strftime("%A, %d %B %Y"), deep=DEEP_NOTE if deep and not thinking_model else "",
+                    sql_tips=SQL_TIPS, memory=self.memory_text() if use_memory else "(not used here)",
+                    tables="Tables you can query with run_sql:\n" + schema_text(tables, self.settings.number_style, compact=True))
             if sql_results:
                 user_content += ("\n\n---\nResults from the user's tables (SQL run by Manthan; these numbers are exact):\n"
                                  + "\n\n".join(sql_results))
@@ -224,9 +230,13 @@ class Brain:
                     sources[:] = [dict(h.as_dict(), tag=f"S{i}") for i, h in enumerate(doc_hits, 1)]
                     trace["evidence_texts"].extend(h.text for h in extra)
                     emit({"type": "sources", "items": sources, "mode": self.searcher.last_mode})
-            if has_docs:
+            if has_docs and not pure_table:
                 user_content += "\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n" + (
                     self.passages_text(doc_hits) if doc_hits else "(no matching passages)")
+            elif pure_table:
+                sources[:] = []
+                trace["evidence_texts"] = [t for t in trace["evidence_texts"] if t not in {h.text for h in doc_hits}]
+                emit({"type": "sources", "items": [], "mode": self.searcher.last_mode})
             user_content += self.liked_example(question)
             messages = [{"role": "system", "content": system}] + history + [{"role": "user", "content": user_content}]
             emit({"type": "status", "text": "Thinking…" if deep else "Writing…"})
@@ -386,7 +396,7 @@ class Brain:
             sql = str(args.get("sql") or args.get("query") or args.get("raw") or "")
             emit({"type": "tool_start", "name": name, "args": {"sql": sql}})
             try:
-                res = self.tables.query(sql, max_rows=200)
+                res = self.tables.query(sql, max_rows=200, who="ai")  # the router: checked, routed, audited
                 d = res.as_dict()
                 record.update(result=d)
                 for row in res.rows:
@@ -397,7 +407,7 @@ class Brain:
                             trace["evidence_texts"].append(v)
                 text = res.as_text(30) + f"\n({len(res.rows)}{'+' if res.truncated else ''} rows)"
             except QueryError as exc:
-                names = ", ".join(self.store.table_names()[:20])
+                names = ", ".join(sorted(self.store.table_names())[:20])
                 record.update(ok=False, error=str(exc))
                 text = f"ERROR: {exc}\nFix the SQL and call run_sql again. Tables: {names}."
         elif name == "calculate":

@@ -8,6 +8,7 @@ from typing import Callable
 
 from manthan import __version__, config
 from manthan.brain import Brain
+from manthan.databases import DatabaseManager, QueryRouter
 from manthan.indexer import Indexer
 from manthan.ollama import Ollama, OllamaService, find_ollama_binary
 from manthan.search import Searcher
@@ -26,8 +27,10 @@ class Core:
         self.ollama = Ollama(self.settings.ollama_url)
         self.service = OllamaService(self.ollama, self.home / "logs")
         self.indexer = Indexer(self.store, self.tables, self.ollama, self.settings, self.emit)
+        self.databases = DatabaseManager(self.store, self.settings, emit=self.emit)
+        self.router = QueryRouter(self.tables, self.databases, self.home / "logs" / "queries.jsonl")
         self.searcher = Searcher(self.store, self.ollama, self.settings)
-        self.brain = Brain(self.store, self.tables, self.searcher, self.ollama, self.settings)
+        self.brain = Brain(self.store, self.router, self.searcher, self.ollama, self.settings)
         self.cancel = threading.Event()
         self.closed = False
 
@@ -53,6 +56,7 @@ class Core:
             "machine": config.machine_summary(),
             "home": str(self.home),
             "fts": self.store.fts,
+            "databases": self.databases.status(),
         }
 
     def close(self) -> None:
@@ -62,6 +66,7 @@ class Core:
         self.cancel.set()
         self.indexer.stop()
         self.indexer.join(timeout=10)
+        self.databases.close()
         self.tables.close()
         self.service.stop()
         self.store.close()

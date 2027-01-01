@@ -25,7 +25,8 @@ pytestmark = pytest.mark.ollama
 MODEL = os.environ.get("MANTHAN_E2E_MODEL", "qwen3:1.7b")
 EMBED = os.environ.get("MANTHAN_E2E_EMBED", "nomic-embed-text")
 SAMPLES = Path(__file__).resolve().parent.parent / "manthan" / "samples"
-REPORT: dict = {"model": MODEL, "embed_model": EMBED, "os": f"{platform.system()} {platform.release()}",
+OFFLINE = bool(os.environ.get("MANTHAN_E2E_OFFLINE"))
+REPORT: dict = {"offline": OFFLINE, "model": MODEL, "embed_model": EMBED, "os": f"{platform.system()} {platform.release()}",
                 "python": platform.python_version(), "started": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
                 "questions": []}
 
@@ -43,6 +44,16 @@ def _record(kind, question, res, correct, expected=None):
 
 @pytest.fixture(scope="module")
 def real(tmp_path_factory):
+    if OFFLINE:  # prove the machine really has no internet while Manthan answers
+        import socket
+
+        reachable = True
+        try:
+            socket.create_connection(("1.1.1.1", 443), timeout=3).close()
+        except OSError:
+            reachable = False
+        REPORT["internet_reachable"] = reachable
+        assert not reachable, "the offline test must run without internet"
     client = Ollama(ollama_url_from_env())
     if not client.is_up():
         pytest.skip("Ollama is not running")

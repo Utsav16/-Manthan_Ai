@@ -255,3 +255,43 @@ class OllamaService:
         except subprocess.TimeoutExpired:
             self.proc.kill()
         self.proc = None
+
+
+def install_ollama(progress: Callable[[str], None]) -> tuple[bool, str]:
+    """Install Ollama for the current user (no admin): winget or the official installer on Windows,
+    the official app into ~/Applications on macOS. On Linux it needs sudo, so we only explain how."""
+    import tempfile
+    import zipfile
+
+    if find_ollama_binary():
+        return True, "already installed"
+    if sys.platform == "win32":
+        if shutil.which("winget"):
+            progress("Installing Ollama with winget (about 1 GB)…")
+            subprocess.run(["winget", "install", "-e", "--id", "Ollama.Ollama", "--silent",
+                                   "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
+                                  capture_output=True, text=True, creationflags=0x08000000)
+            if find_ollama_binary():
+                return True, "installed with winget"
+            progress("winget did not finish; trying the official installer…")
+        setup = Path(tempfile.gettempdir()) / "OllamaSetup.exe"
+        progress("Downloading the official Ollama installer (about 1 GB)…")
+        urllib.request.urlretrieve("https://ollama.com/download/OllamaSetup.exe", setup)
+        progress("Running the installer…")
+        subprocess.run([str(setup), "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"], creationflags=0x08000000)
+        return (True, "installed") if find_ollama_binary() else (False, "the installer did not finish")
+    if sys.platform == "darwin":
+        target = Path.home() / "Applications"
+        target.mkdir(exist_ok=True)
+        archive = Path(tempfile.gettempdir()) / "Ollama-darwin.zip"
+        progress("Downloading Ollama for macOS…")
+        urllib.request.urlretrieve("https://ollama.com/download/Ollama-darwin.zip", archive)
+        progress("Unpacking into ~/Applications…")
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(target)
+        binary = target / "Ollama.app" / "Contents" / "Resources" / "ollama"
+        if binary.exists():
+            binary.chmod(0o755)
+            return True, "installed in ~/Applications"
+        return False, "could not unpack Ollama"
+    return False, "On Linux run: curl -fsSL https://ollama.com/install.sh | sh  (it asks for your password)"

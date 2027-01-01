@@ -45,6 +45,21 @@ TOUR = [  # (seconds to wait, JavaScript to run inside the window, or "shot:<nam
     (1, "[...document.querySelectorAll('.modal nav button')].find(b => b.textContent.startsWith('Your data')).click()"),
     (3, "shot:settings_data"),
 ]
+DB_FILE = str(Path.home() / "manthan_scratch" / "shop_demo.sqlite").replace("\\", "\\\\")
+TOUR_DB = [
+    (4, "document.querySelectorAll('.card')[2].click()"),
+    (6, "document.querySelectorAll('.ghost-btn')[0].click()"),
+    (2, "[...document.querySelectorAll('.modal .btn')].find(b => b.textContent === 'Connect a database').click()"),
+    (1, "document.querySelector('[data-k=\"sqlite\"]').click()"),
+    (1, "(() => { const i = document.querySelectorAll('.modal input[type=text]'); i[0].value = 'shop'; i[1].value = '" + DB_FILE + "';"
+        " [...document.querySelectorAll('.modal .btn')].find(b => b.textContent.startsWith('Connect and')).click(); })()"),
+    (3, "document.querySelectorAll('.modal .linkish')[0].click()"),
+    (1, "shot:db_tables"),
+    (1, "[...document.querySelectorAll('.modal .btn')].find(b => b.textContent.startsWith('Connect these')).click()"),
+    (5, "shot:db_connected"),
+    (1, "[...document.querySelectorAll('.modal .linkish')].find(b => b.textContent.startsWith('Show the query')).click()"),
+    (2, "shot:db_log"),
+]
 SHOT = Path(os.environ.get("MANTHAN_SHOTS", str(Path.home() / "manthan_scratch")))
 
 
@@ -59,7 +74,7 @@ def tour():
     win.events.loaded.wait(30)
     import subprocess
 
-    for wait, js in TOUR:
+    for wait, js in (TOUR_DB if "--tour-db" in sys.argv else TOUR):
         time.sleep(wait)
         if js.startswith("shot:"):
             out = SHOT / f"{js[5:]}.png"
@@ -72,7 +87,7 @@ def tour():
 
 
 if __name__ == "__main__":
-    if "--tour" in sys.argv:
+    if "--tour" in sys.argv or "--tour-db" in sys.argv:
         import threading
 
         threading.Thread(target=tour, daemon=True).start()

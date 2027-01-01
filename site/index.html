@@ -23,7 +23,7 @@
 <main>
 <section class="hero">
   <div class="hero-text">
-    <p class="kicker">मंथन · free · open source · runs on your computer</p>
+    <p class="kicker">मंथन · free · open source · runs on your computer · works offline</p>
     <h1>Your data,<br>churned into answers.</h1>
     <p class="lede">Manthan is a private AI for your own files: Excel and CSV tables, notes, PDFs and Word documents.
     It opens in its own window like ChatGPT, runs its model on your computer with Ollama, and checks every number it tells you against your data.</p>
@@ -49,6 +49,16 @@
     <p>Answers in English, Hindi or Hinglish. Numbers come from real SQL on your tables, passages are cited, and every number in the answer is checked before you see it.</p></article>
 </section>
 
+<section class="db">
+  <h2>Your database, too: read-only and private</h2>
+  <p class="sub">Connect PostgreSQL, MySQL/MariaDB, SQLite or DuckDB and ask it questions in plain language. The AI only sees the tables and columns you allow, emails and phone numbers can be masked, every query is checked before it runs and written to a log, and the connection is read-only. Writes fail even with an owner login: CI checks this against real PostgreSQL and MySQL servers.</p>
+  <div class="three">
+    <article class="card"><h3>Allow, mask, hide</h3><p>Tick tables; choose per column. Masked values become stable pseudonyms, so counts and joins still work.</p></article>
+    <article class="card"><h3>Checked before it runs</h3><p>One SELECT, approved views only. Raw tables, system tables, file reads and table functions are refused.</p></article>
+    <article class="card"><h3>Logged and local</h3><p>Every AI query goes to a log you can open. The password lives in your OS keychain. Nothing goes to the internet.</p></article>
+  </div>
+</section>
+
 <section id="shots" class="shots" hidden>
   <h2>What it looks like</h2>
   <div class="shot-grid" id="shot-grid"></div>
@@ -56,7 +66,7 @@
 
 <section id="proof" class="proof">
   <h2>Live proof: a real model, on real machines</h2>
-  <p class="sub">On every change, GitHub's servers install Ollama, download <b>Qwen3 1.7B</b>, load Manthan's sample data and ask real questions on Windows, macOS and Linux. This is the latest run, published by that job automatically. Nothing here is written by hand.</p>
+  <p class="sub">On every change, GitHub's servers install Ollama, download <b>Qwen3 1.7B</b>, load Manthan's sample data and ask real questions on Windows, macOS and Linux. One more run cuts the machine off from the internet first, to prove it works offline. This is the latest run, published by that job automatically. Nothing here is written by hand.</p>
   <div id="proof-body" class="proof-body"><p class="muted">Loading the latest run…</p></div>
 </section>
 

@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS messages(
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id);
 CREATE TABLE IF NOT EXISTS memory(
   id INTEGER PRIMARY KEY, text TEXT NOT NULL, source TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS databases(
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, params_json TEXT NOT NULL,
+  tables_json TEXT NOT NULL, allow_training INTEGER DEFAULT 0, last_error TEXT, added_at REAL);
 CREATE TABLE IF NOT EXISTS feedback(
   message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
   rating INTEGER NOT NULL, correction TEXT, created_at REAL);
@@ -404,6 +407,33 @@ class Store:
         for r in rows:
             r["meta"] = json.loads(r.pop("meta_json") or "{}")
         return [r for r in rows if r["question"]]
+
+    # ---- connected databases (passwords are never stored here) --------------------------
+    def add_database(self, name: str, kind: str, params: dict, tables: list[dict], allow_training: bool) -> int:
+        clean = {k: v for k, v in params.items() if k.lower() != "password"}
+        return self._exec("INSERT INTO databases(name,kind,params_json,tables_json,allow_training,added_at) "
+                          "VALUES(?,?,?,?,?,?)", (name, kind, json.dumps(clean), json.dumps(tables),
+                                                  int(bool(allow_training)), time.time()))
+
+    def databases(self) -> list[dict]:
+        rows = self._all("SELECT * FROM databases ORDER BY id")
+        for r in rows:
+            r["params"] = json.loads(r.pop("params_json") or "{}")
+            r["tables"] = json.loads(r.pop("tables_json") or "[]")
+        return rows
+
+    def database(self, db_id: int) -> dict | None:
+        return next((d for d in self.databases() if d["id"] == db_id), None)
+
+    def update_database(self, db_id: int, tables: list[dict], allow_training: bool) -> None:
+        self._exec("UPDATE databases SET tables_json=?, allow_training=? WHERE id=?",
+                   (json.dumps(tables), int(bool(allow_training)), db_id))
+
+    def set_database_error(self, db_id: int, error: str | None) -> None:
+        self._exec("UPDATE databases SET last_error=? WHERE id=?", (error, db_id))
+
+    def delete_database(self, db_id: int) -> None:
+        self._exec("DELETE FROM databases WHERE id=?", (db_id,))
 
     # ---- summary -------------------------------------------------------------
     def counts(self) -> dict:

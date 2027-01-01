@@ -16,6 +16,7 @@ from pathlib import Path
 
 from manthan import __version__, config
 from manthan.core import Core
+from manthan.databases import KINDS, DatabaseError, DatabaseManager
 from manthan.exam import make_questions, run_exam
 from manthan.readers import DOC_EXTS, TABLE_EXTS
 from manthan.tables import QueryError
@@ -162,7 +163,14 @@ class Api:
 
     # ---- data sources -----------------------------------------------------------------
     def sources(self):
-        return core().store.sources()
+        c = core()
+        dbs = {f"db://{d['name']}": d for d in c.databases.status()}
+        out = []
+        for s in c.store.sources():
+            if s["path"] in dbs:
+                s = dict(s, db=dbs[s["path"]])
+            out.append(s)
+        return out
 
     def files(self, source_id):
         return core().store.files(int(source_id))
@@ -206,8 +214,80 @@ class Api:
         return {"ok": True, "path": str(dst)}
 
     def remove_source(self, source_id):
-        core().indexer.remove_source(int(source_id))
+        c = core()
+        src = c.store.source(int(source_id))
+        if src and src["path"].startswith("db://"):
+            db = next((d for d in c.store.databases() if f"db://{d['name']}" == src["path"]), None)
+            if db:
+                c.databases.remove(db["id"])
+                return True
+        c.indexer.remove_source(int(source_id))
         return True
+
+    # ---- databases ------------------------------------------------------------------------
+    def db_kinds(self):
+        return {k: {"label": v["label"], "port": v.get("port"), "server": v["server"]} for k, v in KINDS.items()}
+
+    def db_pick_file(self):
+        import webview
+
+        win = self._pump.window
+        picked = win.create_file_dialog(webview.FileDialog.OPEN, file_types=(
+            "Database files (*.sqlite;*.sqlite3;*.db;*.duckdb)", "All files (*.*)")) if win else None
+        return picked[0] if picked else None
+
+    def db_inspect(self, kind, params, password=None):
+        try:
+            return {"tables": DatabaseManager.inspect(str(kind), dict(params or {}), password or None)}
+        except DatabaseError as exc:
+            return {"error": str(exc)}
+
+    def db_add(self, kind, name, params, password, selections, allow_training=False):
+        try:
+            result = core().databases.add(str(kind), str(name or ""), dict(params or {}), password or None,
+                                          list(selections or []), bool(allow_training))
+        except DatabaseError as exc:
+            return {"error": str(exc)}
+        self._pump.push({"type": "index", "state": core().indexer.snapshot()})
+        return result
+
+    def db_tables(self, db_id):
+        c = core()
+        eng = c.databases.engine(int(db_id))
+        if not eng:
+            return {"error": "Not connected. Reconnect first."}
+        cfg = c.databases.config(int(db_id))
+        chosen = {t["table"]: t for t in cfg.tables}
+        tables = eng.list_tables()
+        for t in tables:
+            sel = chosen.get(t["table"])
+            t["selected"] = bool(sel)
+            for col in t["columns"]:
+                if sel and col["name"] in (sel.get("columns") or {}):
+                    col["policy"] = sel["columns"][col["name"]]
+        return {"tables": tables, "allow_training": cfg.allow_training, "name": cfg.name, "label": cfg.label}
+
+    def db_update(self, db_id, selections, allow_training=False):
+        try:
+            core().databases.update_tables(int(db_id), list(selections or []), bool(allow_training))
+        except DatabaseError as exc:
+            return {"error": str(exc)}
+        self._pump.push({"type": "index", "state": core().indexer.snapshot()})
+        return {"ok": True}
+
+    def db_reconnect(self, db_id, password=None):
+        try:
+            core().databases.connect(int(db_id), password or None)
+            return {"ok": True}
+        except DatabaseError as exc:
+            return {"error": str(exc)}
+
+    def db_audit(self, limit=200):
+        path = core().home / "logs" / "queries.jsonl"
+        if not path.exists():
+            return []
+        lines = path.read_text(encoding="utf-8").splitlines()[-int(limit):]
+        return [json.loads(line) for line in reversed(lines) if line.strip()]
 
     def rescan(self):
         core().indexer.wake()
@@ -254,7 +334,7 @@ class Api:
         if not row or not row.get("sql"):
             return {"error": "No proof query for this finding."}
         try:
-            return c.tables.query(row["sql"], max_rows=200).as_dict()
+            return c.router.query(row["sql"], max_rows=200, trusted=True, who="proof").as_dict()
         except QueryError as exc:
             return {"error": str(exc), "sql": row["sql"]}
 
@@ -288,6 +368,27 @@ class Api:
         if key == "ollama_url":
             c.ollama.url = c.settings.ollama_url
         return c.settings.all()
+
+    def install_ollama(self):
+        """Started only by the user's click on "Install Ollama"."""
+        threading.Thread(target=self._install_ollama, daemon=True).start()
+        return True
+
+    def _install_ollama(self):
+        from manthan.ollama import install_ollama
+
+        say = lambda text: self._pump.push({"type": "toast", "text": text})  # noqa: E731
+        try:
+            ok, how = install_ollama(say)
+        except Exception as exc:
+            ok, how = False, str(exc)
+        if ok:
+            say(f"Ollama {how}. Starting it…")
+            started, state = core().service.ensure_running()
+            say("Ollama is running. Next: download a model in Settings › Model." if started else f"Ollama: {state}")
+        else:
+            say(f"Ollama was not installed: {how}")
+        self._pump.push({"type": "offline", "reason": "status"})
 
     def start_ollama(self):
         ok, state = core().service.ensure_running()
@@ -324,7 +425,7 @@ class Api:
     def _exam(self, n: int) -> None:
         c = core()
         try:
-            qs = make_questions(c.tables, c.store.tables(), n=n, style=c.settings.number_style)
+            qs = make_questions(c.router.internal(), c.store.tables(), n=n, style=c.settings.number_style)
             if not qs:
                 self._pump.push({"type": "exam", "phase": "error", "text": "Add a table (CSV or Excel) first: the exam is written from your tables."})
                 return
@@ -337,7 +438,8 @@ class Api:
         from manthan.training import export_dataset
 
         c = core()
-        return export_dataset(c.store, c.tables, c.settings, c.home / "training")
+        return export_dataset(c.store, c.router.internal(), c.settings, c.home / "training",
+                              blocked=c.databases.blocked_views())
 
     def train_import(self):
         import webview
@@ -353,7 +455,7 @@ class Api:
         name = "manthan-tuned:" + time.strftime("%Y%m%d-%H%M")
         try:
             import_gguf(Path(picked[0]), name, old, c.ollama)
-            qs = make_questions(c.tables, c.store.tables(), n=10, seed=99, style=c.settings.number_style)
+            qs = make_questions(c.router.internal(), c.store.tables(), n=10, seed=99, style=c.settings.number_style)
             old_score = run_exam(c.brain, qs)["score"]
             c.settings.set("chat_model", name)
             try:
@@ -440,6 +542,10 @@ def run(debug: bool = False, core_factory=None, smoke: bool = False) -> int:
         try:
             window.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
             window.dom.document.events.dragover += DOMEventHandler(lambda e: None, True)
+        except Exception:
+            pass
+        try:
+            c.databases.connect_all()   # reconnect saved databases (passwords come from the OS keychain)
         except Exception:
             pass
         try:
