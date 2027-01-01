@@ -23,6 +23,9 @@ A private AI for your own files: tables, notes, PDFs and Word documents. It runs
 | **Your database** | Connect PostgreSQL, MySQL/MariaDB, SQLite or DuckDB and Manthan becomes a local AI for it: read-only, only the tables and columns you allow, sensitive columns masked, every query checked and logged. |
 | **Amrit** (the nectar) | Answers to your questions in plain English, Hindi or Hinglish. Numbers come from real SQL on your tables, never from the model's memory, and **every number in the answer is checked against your data** before you see it. |
 
+<p align="center"><img src="site/img/answer.png" width="860" alt="Manthan answering a number question: the SQL it ran, the result table and the number check"></p>
+<p align="center"><sub>Real answers from Qwen3 1.7B, recorded by CI on GitHub's machines and shown in the app window. Left: chats. Middle: the answer, the SQL it ran and the verified number. Right: Ratna and Vish.</sub></p>
+
 ## Install
 
 One command. It installs Python if needed, Manthan, [Ollama](https://ollama.com) and the right model for your computer's memory, then opens the app.
@@ -129,6 +132,9 @@ PostgreSQL and MySQL need a small DuckDB connector that downloads once, the firs
 - **The model** (Qwen3 by default) gets the relevant passages, the table layouts and four tools: `run_sql`, `calculate`, `search_documents`, `remember`. Text-style tool calls (`<tool_call>…</tool_call>`) are understood too.
 - **The number check** collects every number in the SQL results, calculations, passages and your question. A number in the answer that is not there, and cannot be worked out from two of them (sum, difference, ratio, % change), is flagged. If that happens on a number question without SQL, Manthan makes the model re-check once with SQL before showing the answer.
 - **Pariksha** (exam): Manthan writes an exam from *your* tables, with the right answers computed by SQL, and scores the model on it. This is how you know how far to trust it on your data, and whether a fine-tuned model is actually better.
+
+<p align="center"><img src="site/img/findings.png" width="860" alt="A ranking answered with SQL and a chart, with data problems listed on the right"></p>
+<p align="center"><sub>A ranking answered with SQL and a chart. The lowercase "delhi" bar is a real data problem, and Vish lists it on the right.</sub></p>
 
 ## Privacy and safety
 

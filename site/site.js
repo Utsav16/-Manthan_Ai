@@ -17,10 +17,9 @@
   }));
 
   /* screenshots (shown only if present) */
-  const SHOTS = [["img/answer.png", "A number question: the SQL it ran, the result, and every number checked."],
-    ["img/findings.png", "Ratna and Vish: found on their own, each with its proof."],
-    ["img/document.png", "A question about notes, answered with the cited passage."],
-    ["img/dark.png", "Dark theme, settings and models."]];
+  const SHOTS = [["img/answer.png", "A number question: the SQL it ran, the result, and the number checked against the data."],
+    ["img/findings.png", "A ranking answered with SQL and a chart. The lowercase “delhi” bar is a real data problem that Vish flags."],
+    ["img/dark.png", "Dark theme: a question about notes, answered from the cited passage."]];
   (async () => {
     const grid = $("#shot-grid");
     let any = false;
