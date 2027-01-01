@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manthan"
+version = "0.1.0"
+description = "A private AI that churns your own files into answers. Runs on your computer with Ollama."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Utsav Gohat" }]
+keywords = ["ollama", "local-llm", "rag", "personal-ai", "duckdb", "data-quality"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "License :: OSI Approved :: MIT License",
+]
+dependencies = [
+  "pywebview>=5.0",
+  "duckdb>=1.1",
+  "numpy>=1.24",
+  "openpyxl>=3.1",
+  "pypdf>=4.0",
+]
+
+[project.optional-dependencies]
+qt = ["pywebview[qt]>=5.0"]
+dev = ["pytest>=7", "jinja2>=3"]
+
+[project.urls]
+Homepage = "https://utsav16.github.io/-Manthan_Ai/"
+Source = "https://github.com/Utsav16/-Manthan_Ai"
+
+[project.scripts]
+manthan = "manthan.cli:main"
+
+[project.gui-scripts]
+manthan-app = "manthan.cli:gui_main"
+
+[tool.setuptools.packages.find]
+include = ["manthan*"]
+
+[tool.setuptools.package-data]
+manthan = ["ui/*", "assets/*", "samples/*", "samples/*/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["ollama: needs a running Ollama server with the test models (end-to-end)"]

@@ -1,0 +1,144 @@
+"""The orchestrator with a scripted stand-in model: tools, the number check, memory, offline mode."""
+
+import json
+import threading
+
+from manthan.numbers import find_numbers
+
+from test_data import _truth_revenue
+
+
+def _events():
+    got = []
+    return got, got.append
+
+
+def test_table_question_uses_sql_and_checks_numbers(loaded, samples):
+    events, emit = _events()
+    chat = loaded.store.new_chat()
+    res = loaded.brain.answer("What was the total revenue for Jaipur in March?", chat_id=chat, emit=emit)
+    truth = _truth_revenue(samples, "Jaipur", 3)
+    tools = res["meta"]["tools"]
+    assert tools[0]["name"] == "run_sql" and tools[0]["ok"]
+    assert tools[0]["result"]["rows"][0][0] == truth
+    assert any(abs(n.value - truth) < 1 for n in find_numbers(res["content"]))
+    assert res["meta"]["verify"]["ok"] and res["meta"]["verify"]["checked"] >= 1
+    kinds = [e["type"] for e in events]
+    for k in ("status", "sources", "tool_start", "tool", "token", "verify", "done"):
+        assert k in kinds
+    # the pre-tool text becomes a step, not part of the answer
+    assert "Let me check" not in res["content"]
+    msgs = loaded.store.messages(chat)
+    assert [m["role"] for m in msgs] == ["user", "assistant"]
+    assert msgs[1]["meta"]["trace"]["system"].startswith("You are Manthan")
+    assert loaded.store.chat(chat)["title"].startswith("What was the total revenue")
+
+
+def test_made_up_number_triggers_a_recheck(loaded, samples):
+    loaded.ollama.hallucinate_once = True
+    events, emit = _events()
+    res = loaded.brain.answer("What was the total revenue for Delhi in July?", emit=emit, save=False)
+    assert "redo" in [e["type"] for e in events]
+    assert res["meta"]["verify"].get("rechecked")
+    assert "98,765,432" not in res["content"]
+    assert any(abs(n.value - _truth_revenue(samples, "Delhi", 7)) < 1 for n in find_numbers(res["content"]))
+
+
+def test_document_question_cites_the_passage(loaded):
+    res = loaded.brain.answer("What did the dairy say about milk prices?", save=False)
+    assert res["meta"]["sources"][0]["file"].startswith("supplier_call")
+    assert "[S1]" in res["content"]
+    system = loaded.ollama.calls[-1]["messages"][0]["content"]
+    assert "TABLE sales" in system and "What you know about the user" in system
+    user = loaded.ollama.calls[-1]["messages"][-1]["content"]
+    assert "[S1] supplier_call" in user
+
+
+def test_remember_command_needs_no_model(loaded):
+    calls_before = len(loaded.ollama.calls)
+    res = loaded.brain.answer("Remember that I manage the Jaipur outlet", save=False)
+    assert "Saved to memory" in res["content"]
+    assert len(loaded.ollama.calls) == calls_before
+    assert loaded.store.memories()[0]["text"] == "I manage the Jaipur outlet"
+    loaded.brain.answer("What did the dairy say about milk prices?", save=False)
+    assert "I manage the Jaipur outlet" in loaded.ollama.calls[-1]["messages"][0]["content"]
+    # a question starting with "remember" is a question, not a command
+    loaded.brain.answer("Remember what the dairy said about prices?", save=False)
+    assert len(loaded.store.memories()) == 1
+
+
+def test_offline_answer_still_helps(loaded):
+    loaded.ollama.up = False
+    events, emit = _events()
+    res = loaded.brain.answer("milk prices from the dairy", emit=emit, save=False)
+    assert res["meta"]["kind"] == "offline"
+    assert "supplier_call" in res["content"]
+    assert "offline" in [e["type"] for e in events]
+
+
+def test_missing_model_is_explained(loaded):
+    loaded.ollama.models = ["nomic-embed-text"]
+    res = loaded.brain.answer("total revenue for Mumbai", save=False)
+    assert res["meta"]["kind"] == "offline" and "not downloaded" in res["meta"]["reason"]
+
+
+def test_text_tool_calls_are_understood(loaded, samples):
+    def script(messages, tools):
+        if messages[-1]["role"] == "tool":
+            value = messages[-1]["content"].splitlines()[1]
+            return {"content": f"Mumbai made {value} in total."}
+        return {"content": '<tool_call>{"name": "run_sql", "arguments": {"sql": "SELECT SUM(revenue) FROM sales WHERE city = \'Mumbai\'"}}</tool_call>'}
+    loaded.ollama.script = script
+    res = loaded.brain.answer("total revenue for Mumbai", save=False)
+    assert res["meta"]["tools"][0]["ok"]
+    assert str(_truth_revenue(samples, "Mumbai")) in res["content"].replace(",", "")
+
+
+def test_sql_error_is_fed_back(loaded):
+    state = {"n": 0}
+
+    def script(messages, tools):
+        state["n"] += 1
+        if state["n"] == 1:
+            return {"tool_calls": [{"function": {"name": "run_sql", "arguments": {"sql": "SELECT SUM(amount) FROM sales"}}}]}
+        if messages[-1]["role"] == "tool" and messages[-1]["content"].startswith("ERROR"):
+            assert "Tables:" in messages[-1]["content"]
+            return {"tool_calls": [{"function": {"name": "run_sql", "arguments": {"sql": "SELECT COUNT(*) FROM sales"}}}]}
+        return {"content": "There are 5214 rows."}
+    loaded.ollama.script = script
+    res = loaded.brain.answer("total rows", save=False)
+    assert [t["ok"] for t in res["meta"]["tools"]] == [False, True]
+    assert res["meta"]["verify"]["ok"]
+
+
+def test_stop_button(loaded):
+    cancel = threading.Event()
+
+    def script(messages, tools):
+        cancel.set()
+        return {"content": "This answer is long and will be stopped midway. " * 20}
+    loaded.ollama.script = script
+    res = loaded.brain.answer("What did the dairy say?", save=False, cancel=cancel)
+    assert res["content"].endswith("*(stopped)*")
+
+
+def test_thinking_models_get_think_flag(loaded):
+    loaded.ollama.caps = ["completion", "tools", "thinking"]
+    loaded.brain.answer("What did the dairy say?", save=False, deep=True)
+    assert loaded.ollama.calls[-1]["think"] is True
+    loaded.brain.answer("What did the dairy say?", save=False, deep=False)
+    assert loaded.ollama.calls[-1]["think"] is False
+    loaded.ollama.caps = ["completion", "tools"]
+    loaded.brain.answer("What did the dairy say?", save=False, deep=True)
+    assert loaded.ollama.calls[-1]["think"] is None
+    assert "Think carefully" in loaded.ollama.calls[-1]["messages"][0]["content"]
+
+
+def test_feedback_example_is_reused(loaded):
+    chat = loaded.store.new_chat()
+    res = loaded.brain.answer("What did the dairy say about milk prices?", chat_id=chat)
+    loaded.store.set_feedback(res["message_id"], 1)
+    loaded.brain.answer("What did the dairy say about the milk price?", save=False)
+    assert "An earlier answer the user marked as good" in loaded.ollama.calls[-1]["messages"][-1]["content"]
+    pairs = loaded.store.feedback_pairs()
+    assert pairs[0]["question"].startswith("What did the dairy") and json.dumps(pairs[0]["meta"])

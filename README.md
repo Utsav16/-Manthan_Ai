@@ -1,0 +1,142 @@
+<p align="center"><img src="manthan/assets/manthan.png" width="96" alt="Manthan logo: a churning spiral"></p>
+
+<h1 align="center">Manthan</h1>
+<p align="center"><b>Your data, churned into answers.</b><br>
+A private AI for your own files: tables, notes, PDFs and Word documents. It runs on your computer with Ollama, in its own window, like ChatGPT, but nothing leaves the machine.</p>
+
+<p align="center">
+<a href="https://utsav16.github.io/-Manthan_Ai/"><b>Website + live proof</b></a> ·
+<a href="#install">Install</a> ·
+<a href="#how-it-works">How it works</a> ·
+<a href="#teach-it-your-data-optional">Training</a> ·
+<a href="https://github.com/Utsav16/-Manthan_Ai/actions/workflows/ci.yml"><img src="https://github.com/Utsav16/-Manthan_Ai/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+</p>
+
+---
+
+*Manthan* (मंथन) is the churning of the ocean in the old story: first the poison (vish) came up, then the treasures (ratna), and finally the nectar (amrit). Manthan does the same with your files:
+
+| | What you get |
+|---|---|
+| **Vish** (the poison comes up first) | Problems in your data, found on their own the moment you add a table: duplicate rows, blanks, a value with an extra zero typed, "Delhi" vs "delhi", missing days, numbers saved as text, future dates. |
+| **Ratna** (the treasures) | Findings before you ask: totals, month-on-month change, best and worst month, who brings the biggest share, the fastest mover, the busiest day. Every finding carries the SQL query that proves it. |
+| **Amrit** (the nectar) | Answers to your questions in plain English, Hindi or Hinglish. Numbers come from real SQL on your tables, never from the model's memory, and **every number in the answer is checked against your data** before you see it. |
+
+## Install
+
+One command. It installs Python if needed, Manthan, [Ollama](https://ollama.com) and the right model for your computer's memory, then opens the app.
+
+**Windows** (PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/Utsav16/-Manthan_Ai/main/get.ps1 | iex
+```
+**macOS / Linux** (Terminal):
+```sh
+curl -fsSL https://raw.githubusercontent.com/Utsav16/-Manthan_Ai/main/get.sh | sh
+```
+
+Then open **Manthan** from the Start menu / Applications, or type `manthan`.
+
+- **Needs:** 8 GB RAM or more (16 GB is comfortable), about 4 GB of disk for the models. No graphics card needed.
+- **Model choice:** 12 GB+ RAM gets Qwen3 4B; smaller machines get Qwen3 1.7B. You can switch in Settings › Model.
+- **Already have Python?** `pip install "manthan @ https://github.com/Utsav16/-Manthan_Ai/archive/refs/heads/main.zip"` then `manthan` (add `[qt]` on Linux).
+- **Uninstall:** Windows: delete `%LOCALAPPDATA%\Manthan`, the Manthan shortcuts and `%USERPROFILE%\.manthan`. macOS/Linux: `rm -rf ~/.manthan ~/.local/bin/manthan` and the launcher.
+
+## Using it
+
+1. **Add data**: a folder, some files, or drag them onto the window. It reads CSV, TSV, Excel, PDF (with text), Word, PowerPoint, Markdown, text, HTML and JSON. It only *reads*; it never changes or moves your files, and it picks up new and edited files by itself.
+2. **Look at the panel on the right**: Ratna and Vish are already there. Click **Proof** to see the rows and the chart behind any finding.
+3. **Ask**: *"Which city brings the most revenue?"*, *"Why did sales fall in July?"*, *"Supplier ne milk price ke baare mein kya kaha?"*. Open **How I got this** to see the passages it read, the SQL it ran and the result table.
+4. **Think deeply** (switch under the box): slower, but it plans, checks every number and re-checks itself once if something does not match.
+5. **Teach it**: 👍 good answers, 👎 and correct the bad ones. Say *"remember that I manage the Jaipur outlet"* and it remembers for every chat (Settings › Memory).
+
+Try it first with the built-in **sample data**: a made-up tea-stall chain with a year of sales, costs and notes, and a few problems planted on purpose for Vish to find.
+
+## How it works
+
+```
+┌──────────────────────────────── YOUR COMPUTER ────────────────────────────────┐
+│                                                                               │
+│  DESKTOP WINDOW (pywebview: Edge WebView2 / WebKit / Qt)                      │
+│    chats · answer with steps, chart, sources · Ratna/Vish panel · settings    │
+│                  │ direct JavaScript ↔ Python bridge, no network port         │
+│  ORCHESTRATOR ───┴──────────────────────────────────────────────┐             │
+│    question → search → tables → model with tools → number check  │             │
+│        │            │              │               │             │   OLLAMA    │
+│   ┌────▼────┐  ┌────▼─────┐   ┌────▼─────┐   ┌─────▼────┐        └──► Qwen3 +  │
+│   │ SEARCH  │  │   SQL    │   │  CALC    │   │  MEMORY  │            embed     │
+│   │ BM25 +  │  │ DuckDB,  │   │ safe     │   │ you,     │            model     │
+│   │ meaning │  │ read-only│   │ maths    │   │ feedback │         (localhost)  │
+│   └────▲────┘  └────▲─────┘   └──────────┘   └──────────┘                      │
+│        │            │                                                          │
+│   INDEXER: watches your folders, reads (never writes), cleans tables,          │
+│            finds Ratna & Vish with plain SQL                                   │
+│        ▲                                                                       │
+│   YOUR FILES (added by you, whenever you like)                                 │
+└────────────────────────────────────────────────────────────────────────────────┘
+          optional: training data you export ──► Kaggle free GPU (LoRA) ──► back into Ollama
+```
+
+- **Search** is hybrid: SQLite full-text search (BM25) plus embeddings from Ollama, merged with reciprocal-rank fusion. It still works, with keywords only, while the embedding model is missing.
+- **Tables** go into DuckDB. Every column's type is decided by Manthan itself: `"1,240"`, `₹500` and `(300)` become numbers, `12/06/2025` is read day-first (June, not December), spaces are trimmed, and each fix is reported.
+- **The model** (Qwen3 by default) gets the relevant passages, the table layouts and four tools: `run_sql`, `calculate`, `search_documents`, `remember`. Text-style tool calls (`<tool_call>…</tool_call>`) are understood too.
+- **The number check** collects every number in the SQL results, calculations, passages and your question. A number in the answer that is not there, and cannot be worked out from two of them (sum, difference, ratio, % change), is flagged. If that happens on a number question without SQL, Manthan makes the model re-check once with SQL before showing the answer.
+- **Pariksha** (exam): Manthan writes an exam from *your* tables, with the right answers computed by SQL, and scores the model on it. This is how you know how far to trust it on your data, and whether a fine-tuned model is actually better.
+
+## Privacy and safety
+
+- Files, index, chats and memory stay on your computer (`~/.manthan`). There are no accounts and no telemetry.
+- The app opens **no network port**: the window talks to Python directly. Only Ollama listens, and only on `127.0.0.1`.
+- The model's SQL runs on a **read-only** DuckDB connection with file and network access switched off, one statement at a time, with a time limit. It can read your tables and nothing else.
+- Everything shown in the window is HTML-escaped, and the page's Content-Security-Policy blocks all remote content.
+- Training data leaves your computer only if **you** upload it to Kaggle. Don't upload data you are not allowed to share (work data usually isn't).
+
+## Teach it your data (optional)
+
+Day to day, Manthan learns without training: new files are searchable at once, memory carries your preferences, and 👍 answers become style examples.
+
+To really fine-tune the model on your data:
+
+1. Settings › Pariksha & training › **Export training data**, or `manthan train export`. This writes `train.jsonl` from your 👍 answers, your corrections and hundreds of exam questions paired with the exact SQL, so the model learns *your* tables. It also writes a ready Kaggle notebook and `HOW_TO_TRAIN.md`.
+2. On Kaggle (free T4 GPU), upload the data privately, import the notebook and run it. It fine-tunes Qwen3 4B with LoRA (Unsloth) and saves a 4-bit GGUF, in about an hour.
+3. **Import tuned model** in Settings (or `manthan train import model.gguf`). Manthan registers it with Ollama using the base model's chat template, runs Pariksha on the old and the new model, and only suggests switching if the new one scores higher.
+
+Status: the export and the template rendering are tested in CI; the Kaggle notebook itself has not been run by CI (it needs a GPU and a Kaggle account).
+
+## Command line
+
+```
+manthan                     open the window
+manthan ask "question"      answer in the terminal (--deep, --json)
+manthan chat                terminal chat (no window needed)
+manthan add <folder|file>   add data          manthan sources / remove <id>
+manthan insights            Ratna and Vish    (--vish / --ratna / --json)
+manthan exam -n 10          Pariksha on your tables
+manthan doctor              check the installation
+manthan models --pull-recommended
+manthan train export | import <file.gguf>
+```
+
+## Speed and honesty
+
+A local model on a laptop CPU is slower than ChatGPT. Answers start after a few seconds and a number question takes two model calls (one to write SQL, one to answer). The CI panel on the [website](https://utsav16.github.io/-Manthan_Ai/) shows real timings, tokens per second and the Pariksha score of Qwen3 1.7B on GitHub's machines, updated on every change. Small models do make mistakes; that is why every answer shows its SQL, its sources and the number check, and why Pariksha exists.
+
+Not done yet: OCR for scanned PDFs, password-protected files, and images.
+
+## Development
+
+```sh
+git clone https://github.com/Utsav16/-Manthan_Ai.git manthan && cd manthan
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest -m "not ollama"             # everything except the real-model test
+python scripts/dev_app.py          # open the real window with the test model (no Ollama needed)
+```
+
+CI runs, on every push, on Windows, macOS and Linux: the test suite (Python 3.10 and 3.13), the one-command installer followed by a check of the installed app (including opening the real window), and an end-to-end run with a real Qwen3 1.7B in Ollama, whose results are published to the website.
+
+Sample data: `python scripts/make_samples.py` (everything in it is invented). Icon: `python scripts/make_icon.py`.
+
+## License
+
+MIT. Made with Python, pywebview, DuckDB, SQLite, NumPy, openpyxl, pypdf and Ollama.

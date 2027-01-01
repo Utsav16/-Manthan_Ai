@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manthan: your data, churned into answers</title>
+<meta name="description" content="A private AI for your own files. Runs on your computer with Ollama. Finds data problems (Vish) and findings (Ratna) on its own, and answers questions with SQL-checked numbers.">
+<meta property="og:title" content="Manthan: your data, churned into answers">
+<meta property="og:description" content="A private AI for your own files, running on your computer with Ollama.">
+<meta property="og:image" content="img/manthan.png">
+<link rel="icon" href="img/manthan.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="6" y="6" width="244" height="244" rx="58" fill="#2f3f9e"/><path d="M136.9 110.4 L134.7 108.6 L132.2 107.0 L129.3 105.8 L126.2 105.0 L122.9 104.7 L119.4 104.8 L115.9 105.5 L112.4 106.6 L109.1 108.4 L105.9 110.6 L103.0 113.4 L100.5 116.7 L98.3 120.4 L96.7 124.4 L95.7 128.7 L95.3 133.3 L95.5 138.0 L96.4 142.7 L98.0 147.4 L100.3 151.8 L103.3 156.0 L106.9 159.8 L111.1 163.2 L115.9 166.0 L121.1 168.1 L126.6 169.5 L132.4 170.2 L138.3 170.0 L144.3 168.9 L150.2 167.0 L155.9 164.3 L161.2 160.7 L166.0 156.3 L170.3 151.3 L173.9 145.5 L176.6 139.3 L178.6 132.6 L179.6 125.5 L179.6 118.3 L178.5 111.1 L176.5 103.9 L173.4 97.0 L169.4 90.5 L164.4 84.6 L158.5 79.3 L151.9 74.8 L144.6 71.2 L136.8 68.6 L128.5 67.1 L120.1 66.8 L111.5 67.7 L103.1 69.7 L94.9 73.0 L87.1 77.4 L79.9 82.9 L73.5 89.4 L68.0 96.9 L63.5 105.1 L60.2 114.0 L58.1 123.4 L57.3 133.1 L57.8 143.0 L59.7 152.7 L63.0 162.3 L67.7 171.3 L73.6 179.8 L80.7 187.4 L88.9 194.1 L98.0 199.6 L107.9 203.9 L118.4 206.7 L129.3 208.2 L140.4 208.1 L151.5 206.4 L162.4 203.2 L172.8 198.5 L182.6 192.3 L191.6 184.8 L199.4 176.0 L206.1 166.1 L211.4 155.3 L215.2 143.7 L217.3 131.6 L217.8 119.3 L216.6 106.8 L213.6 94.6 L209.0 82.7 L202.6 71.5 L194.8 61.2" fill="none" stroke="#fff6e6" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><circle cx="128" cy="128" r="15" fill="#f0a050"/></svg><span>Manthan</span></a>
+  <nav>
+    <a href="#install">Install</a><a href="#proof">Live proof</a><a href="#try">Try it here</a><a href="#how">How it works</a>
+    <a class="gh" href="https://github.com/Utsav16/-Manthan_Ai">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-text">
+    <p class="kicker">मंथन · free · open source · runs on your computer</p>
+    <h1>Your data,<br>churned into answers.</h1>
+    <p class="lede">Manthan is a private AI for your own files: Excel and CSV tables, notes, PDFs and Word documents.
+    It opens in its own window like ChatGPT, runs its model on your computer with Ollama, and checks every number it tells you against your data.</p>
+    <div id="install" class="install">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-os="win" role="tab">Windows</button>
+        <button class="tab" data-os="nix" role="tab">macOS / Linux</button>
+      </div>
+      <div class="cmd" data-os="win"><code>irm https://raw.githubusercontent.com/Utsav16/-Manthan_Ai/main/get.ps1 | iex</code><button class="copy">Copy</button></div>
+      <div class="cmd" data-os="nix" hidden><code>curl -fsSL https://raw.githubusercontent.com/Utsav16/-Manthan_Ai/main/get.sh | sh</code><button class="copy">Copy</button></div>
+      <p class="fine">Paste into PowerShell (Windows) or Terminal (Mac, Linux). It installs Python if needed, Manthan, Ollama and a model that fits your computer's memory, then opens the app. 8 GB RAM minimum, about 4 GB of disk. No account, no graphics card.</p>
+    </div>
+  </div>
+  <div class="hero-art" aria-hidden="true"><div class="churn"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="6" y="6" width="244" height="244" rx="58" fill="#2f3f9e"/><path d="M136.9 110.4 L134.7 108.6 L132.2 107.0 L129.3 105.8 L126.2 105.0 L122.9 104.7 L119.4 104.8 L115.9 105.5 L112.4 106.6 L109.1 108.4 L105.9 110.6 L103.0 113.4 L100.5 116.7 L98.3 120.4 L96.7 124.4 L95.7 128.7 L95.3 133.3 L95.5 138.0 L96.4 142.7 L98.0 147.4 L100.3 151.8 L103.3 156.0 L106.9 159.8 L111.1 163.2 L115.9 166.0 L121.1 168.1 L126.6 169.5 L132.4 170.2 L138.3 170.0 L144.3 168.9 L150.2 167.0 L155.9 164.3 L161.2 160.7 L166.0 156.3 L170.3 151.3 L173.9 145.5 L176.6 139.3 L178.6 132.6 L179.6 125.5 L179.6 118.3 L178.5 111.1 L176.5 103.9 L173.4 97.0 L169.4 90.5 L164.4 84.6 L158.5 79.3 L151.9 74.8 L144.6 71.2 L136.8 68.6 L128.5 67.1 L120.1 66.8 L111.5 67.7 L103.1 69.7 L94.9 73.0 L87.1 77.4 L79.9 82.9 L73.5 89.4 L68.0 96.9 L63.5 105.1 L60.2 114.0 L58.1 123.4 L57.3 133.1 L57.8 143.0 L59.7 152.7 L63.0 162.3 L67.7 171.3 L73.6 179.8 L80.7 187.4 L88.9 194.1 L98.0 199.6 L107.9 203.9 L118.4 206.7 L129.3 208.2 L140.4 208.1 L151.5 206.4 L162.4 203.2 L172.8 198.5 L182.6 192.3 L191.6 184.8 L199.4 176.0 L206.1 166.1 L211.4 155.3 L215.2 143.7 L217.3 131.6 L217.8 119.3 L216.6 106.8 L213.6 94.6 L209.0 82.7 L202.6 71.5 L194.8 61.2" fill="none" stroke="#fff6e6" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><circle cx="128" cy="128" r="15" fill="#f0a050"/></svg></div></div>
+</section>
+
+<section class="three">
+  <article class="card vish"><h3><span class="pill">Vish</span> The poison comes up first</h3>
+    <p>The moment you add a table, Manthan finds what is wrong with it: duplicate rows, blanks, an extra zero typed, “Delhi” vs “delhi”, missing days, numbers saved as text. No question needed.</p></article>
+  <article class="card ratna"><h3><span class="pill">Ratna</span> Then the treasures</h3>
+    <p>Findings on its own: totals, month-on-month change, best and worst month, who brings the biggest share, the fastest mover, the busiest day. Each one carries the SQL that proves it.</p></article>
+  <article class="card amrit"><h3><span class="pill">Amrit</span> Finally, the nectar</h3>
+    <p>Answers in English, Hindi or Hinglish. Numbers come from real SQL on your tables, passages are cited, and every number in the answer is checked before you see it.</p></article>
+</section>
+
+<section id="shots" class="shots" hidden>
+  <h2>What it looks like</h2>
+  <div class="shot-grid" id="shot-grid"></div>
+</section>
+
+<section id="proof" class="proof">
+  <h2>Live proof: a real model, on real machines</h2>
+  <p class="sub">On every change, GitHub's servers install Ollama, download <b>Qwen3 1.7B</b>, load Manthan's sample data and ask real questions on Windows, macOS and Linux. This is the latest run, published by that job automatically. Nothing here is written by hand.</p>
+  <div id="proof-body" class="proof-body"><p class="muted">Loading the latest run…</p></div>
+</section>
+
+<section id="try" class="try">
+  <h2>Try Vish &amp; Ratna on your own file, right here</h2>
+  <p class="sub">Drop a CSV or Excel file. The checks run <b>in this browser tab</b>; the file is not uploaded anywhere. (This is the same engine as the app, ported to JavaScript; the app adds the AI answers.)</p>
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm">
+    <span><b>Choose a file</b> or drop it here</span>
+    <small>or <button type="button" id="sample-btn" class="linkish">use the sample sales file</button></small>
+  </label>
+  <div id="lite-out" class="lite-out"></div>
+</section>
+
+<section id="how" class="how">
+  <h2>How it works</h2>
+  <div class="how-grid">
+    <div class="step"><b>1 · Read</b><p>Manthan watches the folders you add and reads new and changed files. Tables go into DuckDB after it fixes types itself (“1,240” and ₹500 become numbers, 12/06/2025 is read day-first). Text goes into a search index.</p></div>
+    <div class="step"><b>2 · Churn</b><p>Plain SQL finds Vish and Ratna, with no model involved, so this part is fast, repeatable and provable.</p></div>
+    <div class="step"><b>3 · Ask</b><p>Your question goes to Qwen3 in Ollama with the right passages and table layouts, plus tools: read-only SQL, a calculator, more search and memory.</p></div>
+    <div class="step"><b>4 · Check</b><p>Every number in the answer must appear in the SQL results, calculations or passages, or follow from two of them. If not, the model has to re-check once with SQL.</p></div>
+    <div class="step"><b>5 · Learn</b><p>Memory and 👍 answers improve it day to day. Optionally, export your data as training examples, fine-tune on a free Kaggle GPU, and let Pariksha (an exam written from your tables) decide if the new model is better.</p></div>
+  </div>
+  <pre class="diagram" aria-label="Architecture diagram">
+ window (WebView2 / WebKit / Qt) ──► Python, no network port
+        │
+   orchestrator ── search (BM25 + meaning) ── SQL (DuckDB, read-only) ── calculator ── memory
+        │                                                        │
+   Ollama on 127.0.0.1 (Qwen3 + embeddings)             indexer ◄── your folders (read only)</pre>
+</section>
+
+<section class="privacy">
+  <h2>Private by design</h2>
+  <ul>
+    <li>Your files, index, chats and memory stay on your computer. No account, no telemetry.</li>
+    <li>The app opens no network port; only Ollama listens, on 127.0.0.1.</li>
+    <li>The model's SQL is read-only, with file and internet access switched off.</li>
+    <li>Training data leaves your computer only if you upload it to Kaggle yourself.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Manthan is open source (MIT). <a href="https://github.com/Utsav16/-Manthan_Ai">Code, issues and the full README on GitHub</a>.</p>
+</footer>
+<script src="lite.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
