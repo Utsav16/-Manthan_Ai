@@ -57,6 +57,8 @@ $vpy = Join-Path $Venv 'Scripts\python.exe'
 $src = if ($env:MANTHAN_SOURCE) { $env:MANTHAN_SOURCE } else { "https://github.com/$Repo/archive/refs/heads/$Branch.zip" }
 & $vpy -m pip install --upgrade --quiet --disable-pip-version-check "$src"
 if ($LASTEXITCODE -ne 0) { throw 'Installing Manthan with pip failed (see the messages above).' }
+# Always replace Manthan's own code with the newest (pip may skip a download it thinks it already has).
+& $vpy -m pip install --force-reinstall --no-deps --quiet --disable-pip-version-check "$src"
 $ver = & $vpy -m manthan --version
 Say "Installed $ver"
 

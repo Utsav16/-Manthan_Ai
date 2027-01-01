@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "manthan"
-version = "0.1.0"
+version = "0.1.1"
 description = "A private AI that churns your own files into answers. Runs on your computer with Ollama."
 readme = "README.md"
 license = { text = "MIT" }

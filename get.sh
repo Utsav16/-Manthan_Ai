@@ -50,8 +50,11 @@ if [ "$OS" = "Linux" ] && [ -z "${MANTHAN_NO_GUI:-}" ]; then
 fi
 if [ -d "$SRC" ]; then
   "$VPY" -m pip install --upgrade --quiet --disable-pip-version-check "$SRC$EXTRA"
+  "$VPY" -m pip install --force-reinstall --no-deps --quiet --disable-pip-version-check "$SRC"
 else
   "$VPY" -m pip install --upgrade --quiet --disable-pip-version-check "manthan$EXTRA @ $SRC"
+  # always replace Manthan's own code with the newest (pip may skip a download it thinks it already has)
+  "$VPY" -m pip install --force-reinstall --no-deps --quiet --disable-pip-version-check "manthan @ $SRC"
 fi
 say "Installed $("$VPY" -m manthan --version)"
 
@@ -122,7 +125,7 @@ EOF
   <key>CFBundleIdentifier</key><string>app.manthan.local</string>
   <key>CFBundleExecutable</key><string>Manthan</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>0.1.1</string>
   <key>NSHighResolutionCapable</key><true/>
   $ICON_KEY
 </dict></plist>

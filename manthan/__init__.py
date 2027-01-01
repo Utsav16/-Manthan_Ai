@@ -5,4 +5,4 @@ answers questions about tables, SQLite keeps the search index, chats and
 memory. Nothing is sent anywhere else.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

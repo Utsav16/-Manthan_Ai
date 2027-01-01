@@ -628,6 +628,19 @@ def run(debug: bool = False, core_factory=None, smoke: bool = False) -> int:
                 result.update(ok=True, detail=data)
                 break
             result["detail"] = data
+        if result["ok"]:  # layout: in a short window the chat must scroll inside, not spill past the bottom
+            try:
+                window.resize(1100, 560)
+                time.sleep(1.5)
+                layout = json.loads(window.evaluate_js(
+                    "JSON.stringify({inner: window.innerHeight, main: document.querySelector('#main').getBoundingClientRect().height,"
+                    " overflowY: getComputedStyle(document.querySelector('#scroller')).overflowY})"))
+                fits = layout["main"] <= layout["inner"] + 2 and layout["overflowY"] in ("auto", "scroll")
+                result["layout"] = layout
+                if not fits:
+                    result.update(ok=False, detail=f"the chat area does not scroll: {layout}")
+            except Exception as exc:  # pragma: no cover - platform specific
+                result["layout"] = f"not checked: {exc}"
         window.destroy()
 
     icon = config.package_dir() / "assets" / ("manthan.ico" if sys.platform == "win32" else "manthan.png")
