@@ -348,9 +348,19 @@ class TableStore:
             n_rows = con.execute("SELECT COUNT(*) FROM raw").fetchone()[0]
             if n_rows == 0:
                 return None
+            # Summary rows ("Total", "Grand Total", "Subtotal") would double every sum: skip them.
+            total_rx = r"^\s*(grand\s*|sub\s*-?\s*)?totals?\s*:?\s*$"
+            first = raw_cols[: min(3, len(raw_cols))]
+            cond = " OR ".join(f"regexp_matches(lower(COALESCE({quote(c)}, '')), {lit(total_rx)})" for c in first)
+            n_total = con.execute(f"SELECT COUNT(*) FROM raw WHERE {cond}").fetchone()[0]
+            skipped = None
+            if n_total and n_total <= max(3, 0.02 * n_rows):
+                con.execute(f"DELETE FROM raw WHERE {cond}")
+                n_rows -= n_total
+                skipped = f"Skipped {n_total} total row{'s' if n_total != 1 else ''} (like \"Total\") so sums are not counted twice."
 
             used: set[str] = set()
-            select_parts, columns, fixes = [], [], []
+            select_parts, columns, fixes = [], [], ([skipped] if skipped else [])
             for i, col in enumerate(raw_cols):
                 original = col if not re.fullmatch(r"column\d+", col) else f"Column {i + 1}"
                 cname = sql_name(original, f"col_{i + 1}")
@@ -391,8 +401,8 @@ class TableStore:
             fix = None
             cleaned = n_num - n_plain
             if cleaned > 0:
-                what = "percent signs" if n_pct else "commas or currency signs"
-                fix = f'{original}: {cleaned} value(s) had {what} (e.g. "1,200") and were read as numbers.'
+                what, example = ("percent signs", "85%") if n_pct else ("commas or currency signs", "1,200")
+                fix = f'{original}: {cleaned} value(s) had {what} (e.g. "{example}") and were read as numbers.'
             if n_num < nn:
                 bad = nn - n_num
                 fix = (fix + " " if fix else "") + f"{original}: {bad} value(s) were not numbers and were left blank."

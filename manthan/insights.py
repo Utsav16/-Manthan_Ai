@@ -351,12 +351,14 @@ class Churner:
             return
         days = [r[2] for r in rows]
         typical = statistics.median(days)
+        label = _label_month if grain == "month" else (lambda d: "week of " + _label_day(d))
         note = ""
         full = rows
         if days[-1] < 0.8 * typical and len(rows) >= 4:  # last period still running
-            full = rows[:-1]
-            note = f" ({_label_month(rows[-1][0]) if grain == 'month' else _label_day(rows[-1][0])} is not complete yet, so it is left out.)"
-        label = _label_month if grain == "month" else (lambda d: "week of " + _label_day(d))
+            full = full[:-1]
+            note = f" ({label(rows[-1][0])} is not complete yet, so it is left out.)"
+        if days[0] < 0.8 * typical and len(full) >= 4:   # data starts part-way through the first period
+            full = full[1:]
         last, prev = full[-1], full[-2]
         if prev[1]:
             change = (last[1] - prev[1]) / abs(prev[1])

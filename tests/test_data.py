@@ -194,3 +194,21 @@ def test_search_keyword_and_hybrid(loaded):
     assert hits[0].file == "bengaluru_launch.md"
     hits = loaded.searcher.search("refund approval rules")
     assert hits[0].file == "staff_handbook.docx"
+
+
+def test_total_rows_are_not_counted(tmp_path):
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Node", "Qty"])
+    for i in range(50):
+        ws.append(["A" if i % 2 else "B", 10])
+    ws.append(["Grand Total", 500])
+    path = tmp_path / "with_total.xlsx"
+    wb.save(path)
+    ts = TableStore(tmp_path / "t.duckdb")
+    info = ts.ingest(path, set())[0]
+    assert info.n_rows == 50 and ts.scalar("SELECT SUM(qty) FROM with_total") == 500
+    assert any("total row" in f for f in info.fixes)
+    ts.close()

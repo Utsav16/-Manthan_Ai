@@ -131,7 +131,7 @@
       const cleaned = okNum - plain;
       const pct = nn.some((v) => v.includes("%"));
       return { type: "number", parsed: values.map((v) => (v.trim() ? toNumber(v) : null)),
-        fix: cleaned > 0 ? `${name}: ${cleaned} value(s) had ${pct ? "percent signs" : "commas or currency signs"} (e.g. "1,200") and were read as numbers.` : null };
+        fix: cleaned > 0 ? `${name}: ${cleaned} value(s) had ${pct ? "percent signs" : "commas or currency signs"} (e.g. "${pct ? "85%" : "1,200"}") and were read as numbers.` : null };
     }
     let best = null;
     for (const [fmt, rx, pick] of DATE_RX) {
@@ -146,9 +146,17 @@
     return { type: "text", parsed: values.map((v) => (v.trim() ? v.trim() : null)), fix: spaced ? `${name}: removed extra spaces around ${spaced} value(s).` : null };
   }
 
+  const TOTAL_RX = /^\s*(grand\s*|sub\s*-?\s*)?totals?\s*:?\s*$/i;
   function table(rows) {
     const header = rows[0].map((h, i) => (h && h.trim()) || `Column ${i + 1}`);
-    const body = rows.slice(1).map((r) => header.map((_, i) => (r[i] == null ? "" : String(r[i]))));
+    let body = rows.slice(1).map((r) => header.map((_, i) => (r[i] == null ? "" : String(r[i]))));
+    const isTotal = (r) => r.slice(0, 3).some((v) => TOTAL_RX.test(v));
+    const nTotal = body.filter(isTotal).length;
+    let skipped = null;
+    if (nTotal && nTotal <= Math.max(3, 0.02 * body.length)) {
+      body = body.filter((r) => !isTotal(r));
+      skipped = `Skipped ${nTotal} total row${nTotal === 1 ? "" : "s"} (like "Total") so sums are not counted twice.`;
+    }
     const cols = header.map((name, i) => {
       const d = decide(body.map((r) => r[i]), name);
       const vals = d.parsed;
@@ -160,7 +168,7 @@
       else if ((distinct >= 1 && distinct <= Math.max(60, 0.3 * nonNull.length) && distinct < nonNull.length) || distinct <= 12) role = "category";
       return { name, type: d.type, role, values: vals, fix: d.fix, nNull: vals.length - nonNull.length, distinct };
     });
-    return { n: body.length, cols, raw: body };
+    return { n: body.length, cols, raw: body, skipped };
   }
 
   /* ---------- helpers ---------- */
@@ -262,7 +270,7 @@
     }
     // constant + cleaning notes
     for (const c of t.cols) if (t.n >= 10 && c.distinct === 1 && !c.nNull) add("vish", "constant", 0.2, `${c.name} is always ${c.values[0]}`, "Every row has the same value, so it cannot explain any differences.");
-    const fixes = t.cols.map((c) => c.fix).filter(Boolean);
+    const fixes = (t.skipped ? [t.skipped] : []).concat(t.cols.map((c) => c.fix).filter(Boolean));
     if (fixes.length) add("vish", "cleaned", 0.25, `Cleaned ${plural(fixes.length, "thing")} while reading`, fixes.join(" "));
 
     // ----- Ratna -----
@@ -285,7 +293,9 @@
         if (series.length >= 3 && spanDays >= 80) {
           const counts = series.map(([k]) => daysIn.get(k).size);
           let note = "";
-          if (counts[counts.length - 1] < 0.8 * median(counts) && series.length >= 4) { note = ` (${month(series[series.length - 1][0])} is not complete yet, so it is left out.)`; series = series.slice(0, -1); }
+          const typical = median(counts);
+          if (counts[counts.length - 1] < 0.8 * typical && series.length >= 4) { note = ` (${month(series[series.length - 1][0])} is not complete yet, so it is left out.)`; series = series.slice(0, -1); }
+          if (counts[0] < 0.8 * typical && series.length >= 4) series = series.slice(1);
           const [lk, lv] = series[series.length - 1], [pk, pv] = series[series.length - 2];
           if (pv) {
             const ch = (lv - pv) / Math.abs(pv);
