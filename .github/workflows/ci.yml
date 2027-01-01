@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     name: tests (${{ matrix.os }}, py${{ matrix.python }})
@@ -133,7 +137,8 @@ jobs:
 
   publish-run:
     name: publish the latest real run to the website
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # always(): publish the real results even when a model got something wrong (the site shows right and wrong)
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: e2e
     runs-on: ubuntu-latest
     permissions:
