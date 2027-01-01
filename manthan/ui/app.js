@@ -168,6 +168,8 @@
     const label = ready ? shortModel(st.chat_model) : up ? "model not downloaded" : "AI offline";
     bar.append(
       h("div", { class: "title", text: chat ? chat.title : "Manthan" }),
+      chat ? h("button", { class: "icon-btn", title: "Export this chat as Markdown", "aria-label": "Export chat", on: { click: async () => {
+        const r = await call("export_chat", chat.id); if (r && r.path) toast("Saved " + r.path); } } }, icon("copy")) : null,
       h("button", { class: "chip", title: "Model settings", on: { click: () => openSettings("model") } }, h("span", { class: "dot " + cls }), label),
       h("button", { class: "icon-btn" + (S.panelOpen ? " on" : ""), title: "Ratna & Vish panel", "aria-label": "Toggle findings panel",
         on: { click: () => { S.panelOpen = !S.panelOpen; $("#insights").classList.toggle("open", S.panelOpen); renderTopbar(); } } }, icon("panel")));
@@ -243,9 +245,11 @@
         h("div", null, h("h1", { text: "Manthan" }), h("p", { text: "Ask your own files anything. Tables, notes, PDFs and Word files, all on this computer." }))),
       h("div", { class: "checklist", id: "checks" }));
     if (!counts.files) {
-      w.append(h("div", { class: "cards" },
+      w.append(h("div", { class: "cards", style: "grid-template-columns:repeat(2,1fr)" },
         card("Add a folder", "Manthan reads every file inside and keeps watching it for changes.", () => addFolder()),
         card("Add files", "CSV, Excel, PDF, Word, PowerPoint, text, Markdown.", () => addFiles()),
+        card("Connect a database", "PostgreSQL, MySQL, SQLite or DuckDB. Read-only; you choose what the AI may see.",
+          () => { openSettings("data"); setTimeout(() => settingsPane && dbWizard(settingsPane), 60); }),
         card("Try sample data", "A made-up tea-stall chain with a year of sales and notes.", () => loadSamples())));
     }
     w.append(h("div", { class: "suggest", id: "suggest" }));
@@ -1039,6 +1043,11 @@
     pane.append(h("h4", { text: "Look" }),
       h("div", { class: "field" }, h("label", { text: "Theme" }), sel("theme", [["auto", "Follow the system"], ["light", "Light"], ["dark", "Dark"]])),
       h("div", { class: "field" }, h("label", { text: "Numbers" }), sel("number_style", [["auto", "Automatic"], ["indian", "Indian (12,34,567 · lakh, crore)"], ["international", "International (1,234,567 · K, M)"]])),
+      h("div", { style: "display:flex;gap:8px;margin:4px 0 8px" },
+        h("button", { class: "btn danger", text: "Delete all chats", on: { click: async (e) => {
+          if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "Click again to delete every chat"; return; }
+          await call("delete_all_chats"); S.chats = []; S.chatId = null; renderChats(); showWelcome(); toast("All chats deleted.");
+          e.target.dataset.sure = ""; e.target.textContent = "Delete all chats"; } } })),
       h("h4", { text: "Privacy", style: "margin-top:22px" }),
       h("p", { class: "sub", text: "Everything stays on this computer: your files are read where they are, the index, chats and memory are stored in the folder below, and the AI model runs in Ollama on this machine. Manthan opens no network ports and sends nothing anywhere." }),
       h("div", { class: "kv" },

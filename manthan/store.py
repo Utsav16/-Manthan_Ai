@@ -349,6 +349,9 @@ class Store:
     def delete_chat(self, chat_id: int) -> None:
         self._exec("DELETE FROM chats WHERE id=?", (chat_id,))
 
+    def delete_all_chats(self) -> None:
+        self._exec("DELETE FROM chats")
+
     def add_message(self, chat_id: int, role: str, content: str, meta: dict | None = None) -> int:
         mid = self._exec("INSERT INTO messages(chat_id,role,content,meta_json,created_at) VALUES(?,?,?,?,?)",
                          (chat_id, role, content, json.dumps(meta or {}), time.time()))

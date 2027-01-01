@@ -81,7 +81,23 @@ How it is kept safe, layer by layer:
 | Limits and log | Each query has a time limit and a row limit. Every AI query, allowed or refused, goes to `logs/queries.jsonl` (Settings › Your data › Show the query log). |
 | Training privacy | Database tables are left out of training exports unless you allow it for that database. |
 
-CI tests all of this against real PostgreSQL 16 and MySQL 8.4 servers on every change.
+CI tests all of this against real PostgreSQL 16 and MySQL 8.4 servers on every change. Masking keeps real values out of the AI's sight and out of its answers. It does not encrypt your database.
+
+**Creating a read-only user** (recommended; takes a minute):
+
+```sql
+-- PostgreSQL
+CREATE ROLE manthan_ro LOGIN PASSWORD 'choose-a-password';
+GRANT USAGE ON SCHEMA public TO manthan_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO manthan_ro;
+ALTER ROLE manthan_ro SET statement_timeout = '30s';
+
+-- MySQL / MariaDB
+CREATE USER 'manthan_ro'@'localhost' IDENTIFIED BY 'choose-a-password';
+GRANT SELECT ON shop.* TO 'manthan_ro'@'localhost';
+```
+
+PostgreSQL and MySQL need a small DuckDB connector that downloads once, the first time you connect. After that it works without the internet.
 
 ## How it works
 

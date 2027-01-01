@@ -80,8 +80,11 @@ def test_sqlite_database_is_read_only_masked_and_allowlisted(core, shop):
     assert all(e.startswith("masked-") for e in emails) and len(set(emails)) == 5   # stable pseudonyms
     assert r.query("SELECT COUNT(DISTINCT email) FROM shop__customers", who="ai").rows[0][0] == 200
     assert abs(r.query("SELECT SUM(amount) FROM shop__orders", who="ai").rows[0][0] - total) < 1e-6
+    guess = r.query("SELECT 'masked-' || left(md5('p1@example.com'), 8)", who="ai").rows[0][0]   # unsalted guess
+    assert r.query(f"SELECT COUNT(*) FROM shop__customers WHERE email = '{guess}'", who="ai").rows[0][0] == 0
     alias = core.databases.engine(res["id"]).alias
     for bad in ("SELECT password_hash FROM shop__customers",            # hidden column
+                "SELECT * FROM duckdb_views()",                          # view definitions (and the salt) stay private
                 f"SELECT * FROM {alias}.main.customers",                # the raw table, by name
                 "SELECT * FROM secrets_internal",                        # a table that was not ticked
                 "SELECT * FROM information_schema.tables",

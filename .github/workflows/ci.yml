@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: false   # let a started run finish (real-model jobs take a while)
+  group: ci-${{ github.sha }}   # one run per commit; a slow macOS queue never blocks newer commits
+  cancel-in-progress: false
 
 jobs:
   tests:

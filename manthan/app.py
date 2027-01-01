@@ -121,6 +121,45 @@ class Api:
         core().store.delete_chat(int(chat_id))
         return True
 
+    def delete_all_chats(self):
+        core().store.delete_all_chats()
+        return True
+
+    def export_chat(self, chat_id):
+        """Save a chat as Markdown (answers, the SQL behind them and the sources)."""
+        import webview
+
+        c = core()
+        chat = c.store.chat(int(chat_id))
+        if not chat:
+            return {"error": "No such chat"}
+        lines = [f"# {chat['title']}", "", f"*Exported from Manthan on {time.strftime('%d %b %Y %H:%M')}*", ""]
+        for m in c.store.messages(int(chat_id)):
+            if m["role"] == "user":
+                lines += [f"## {m['content']}", ""]
+                continue
+            lines += [m["content"], ""]
+            meta = m.get("meta") or {}
+            for t in meta.get("tools", []):
+                if t.get("name") == "run_sql" and t.get("ok"):
+                    lines += ["```sql", t["args"].get("sql", ""), "```", ""]
+            cited = [s for s in meta.get("sources", []) if f"[{s['tag']}]" in (m["content"] or "")]
+            if cited:
+                lines += ["Sources: " + "; ".join(f"[{s['tag']}] {s['file']}{' ' + s['locator'] if s['locator'] else ''}"
+                                                  for s in cited), ""]
+            v = meta.get("verify") or {}
+            if v.get("checked"):
+                lines += [f"*{v['checked']} number(s) checked against the data"
+                          + ("" if v.get("ok") else f"; not found: {', '.join(v.get('unverified', []))}") + "*", ""]
+        win = self._pump.window
+        safe = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in chat["title"])[:60].strip() or "chat"
+        target = win.create_file_dialog(webview.FileDialog.SAVE, save_filename=f"{safe}.md") if win else None
+        if not target:
+            return {"cancelled": True}
+        path = Path(target if isinstance(target, str) else target[0])
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return {"path": str(path)}
+
     def rename_chat(self, chat_id, title):
         core().store.rename_chat(int(chat_id), str(title))
         return True

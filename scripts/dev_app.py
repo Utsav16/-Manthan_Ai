@@ -31,7 +31,7 @@ def factory(home, emit):
 ASK = ("(() => {{ const t = document.querySelector('#composer-input'); t.value = {q!r};"
        " t.dispatchEvent(new Event('input')); document.querySelector('#send-btn').click(); }})()")
 TOUR = [  # (seconds to wait, JavaScript to run inside the window, or "shot:<name>") - used with --tour
-    (4, "document.querySelectorAll('.card')[2].click()"),
+    (4, "[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Try sample data')).click()"),
     (9, ASK.format(q="What was the total revenue for Jaipur in March?")),
     (6, "document.querySelector('.steps') && (document.querySelector('.steps').open = true)"),
     (1, "shot:answer_light"),
@@ -47,7 +47,7 @@ TOUR = [  # (seconds to wait, JavaScript to run inside the window, or "shot:<nam
 ]
 DB_FILE = str(Path.home() / "manthan_scratch" / "shop_demo.sqlite").replace("\\", "\\\\")
 TOUR_DB = [
-    (4, "document.querySelectorAll('.card')[2].click()"),
+    (4, "[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Try sample data')).click()"),
     (6, "document.querySelectorAll('.ghost-btn')[0].click()"),
     (2, "[...document.querySelectorAll('.modal .btn')].find(b => b.textContent === 'Connect a database').click()"),
     (1, "document.querySelector('[data-k=\"sqlite\"]').click()"),

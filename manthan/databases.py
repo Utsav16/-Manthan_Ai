@@ -84,9 +84,11 @@ def connection_target(kind: str, params: dict, password: str | None) -> str:
     return str(path)
 
 
-def mask_expr(column: str) -> str:
+def mask_expr(column: str, salt: str = "") -> str:
+    """A stable pseudonym. The per-database secret salt stops anyone (including the AI) from testing
+    guesses like md5('someone@example.com') against it; the AI cannot read the view definitions."""
     q = quote(column)
-    return f"CASE WHEN {q} IS NULL THEN NULL ELSE 'masked-' || left(md5(CAST({q} AS VARCHAR)), 8) END"
+    return f"CASE WHEN {q} IS NULL THEN NULL ELSE 'masked-' || left(md5({lit(salt)} || CAST({q} AS VARCHAR)), 8) END"
 
 
 def _type_of(duck_type: str) -> str:
@@ -231,7 +233,7 @@ class DatabaseEngine:
                         "columns": [{"name": c, "type": t, "policy": suggest_policy(c)} for c, t in cols]})
         return out
 
-    def build_views(self, db_name: str, selections: list[dict]) -> list[dict]:
+    def build_views(self, db_name: str, selections: list[dict], salt: str = "") -> list[dict]:
         """Create one view per ticked table, exposing only allowed columns (masked where asked)."""
         if self.locked:
             raise DatabaseError("engine is locked")
@@ -249,7 +251,7 @@ class DatabaseEngine:
                 if policy == "hide":
                     continue
                 if policy == "mask":
-                    parts.append(f"{mask_expr(c['name'])} AS {quote(c['name'])}")
+                    parts.append(f"{mask_expr(c['name'], salt)} AS {quote(c['name'])}")
                 else:
                     parts.append(self._date_text(info, c) or quote(c["name"]))
             if not parts:
@@ -441,9 +443,10 @@ class DatabaseManager:
         if any(d["name"] == name for d in self.store.databases()):
             raise DatabaseError(f"A database called {name} is already connected.")
         clean = {k: v for k, v in params.items() if k != "password"}
+        clean["mask_salt"] = secrets.token_hex(16)
         engine = DatabaseEngine(kind, clean, password)
         try:
-            built = engine.build_views(name, selections)
+            built = engine.build_views(name, selections, clean["mask_salt"])
             if not built:
                 raise DatabaseError("Tick at least one table (with at least one visible column).")
             db_id = self.store.add_database(name, kind, clean, built, allow_training)
@@ -473,7 +476,7 @@ class DatabaseManager:
         pw = password or self.secrets.get(cfg.name)
         try:
             engine = DatabaseEngine(cfg.kind, cfg.params, pw)
-            built = engine.build_views(cfg.name, cfg.tables)
+            built = engine.build_views(cfg.name, cfg.tables, cfg.params.get("mask_salt", ""))
             if reindex or not self._indexed(cfg):
                 self.store.update_database(db_id, built, cfg.allow_training)
                 self._index(self.config(db_id), engine)
