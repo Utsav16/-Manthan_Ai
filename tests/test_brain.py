@@ -173,3 +173,14 @@ def test_sql_reply_parsing():
     assert _sql_from_reply("Here:\n```sql\nSELECT 2\n```") == "SELECT 2"
     assert _sql_from_reply("SELECT 3 FROM t") == "SELECT 3 FROM t"
     assert _sql_from_reply("no idea") == ""
+
+
+def test_second_hop_reads_notes_about_what_sql_found(loaded):
+    loaded.ollama.sql_script = lambda messages: {"content": '{"sql": "SELECT city, SUM(revenue) AS total FROM sales '
+                                                             'GROUP BY city ORDER BY total DESC LIMIT 3"}'}
+    res = loaded.brain.answer("Which city brings the most revenue, and what do my notes say about it?", save=False)
+    files = [s["file"] for s in res["meta"]["sources"]]
+    assert "customer_feedback.txt" in files
+    user = loaded.ollama.calls[-1]["messages"][-1]["content"]
+    assert "# | city | total" in user and "\n1 | Delhi | " in user      # ranked, numbered rows
+    assert any(ch.isdigit() and "," in line for line in user.splitlines() if line.startswith("1 | Delhi") for ch in line)

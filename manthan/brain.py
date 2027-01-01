@@ -24,7 +24,7 @@ Today is {today}.
 How to answer:
 1. Use only the user's data: the passages in the message, the tables below (through run_sql) and tool results. If something is not there, say so plainly. Never invent numbers, names or dates.
 2. "Results from the user's tables" (when given) are exact SQL results: base every number on them, name the table, and never say data is missing when they contain it. For anything else from a table, call run_sql. For arithmetic, call calculate. Never do maths in your head.
-3. Cite the passages you use like [S1]. When a number comes from SQL, name the table.
+3. Cite passages like [S1] only for facts taken from those passages. Numbers from SQL results need no [S] citation: name the table instead. In ranked results, row 1 is the top one.
 4. Lead with the answer in one or two sentences, then the key evidence. Use a short list or a small markdown table when it helps. No filler, no repeating the question.
 5. Reply in the user's language (English, Hindi or Hinglish).
 6. When the user states a lasting fact or preference about themselves, call remember.{deep}
@@ -57,6 +57,7 @@ SQL_IN_TEXT = re.compile(r"```(?:sql)?\s*(.+?)```|((?:WITH|SELECT)\b.+)", re.I |
 QUANT_RE = re.compile(r"\b(how many|how much|total|sum|average|avg|mean|count|number of|top|highest|lowest|most|"
                       r"least|max|min|trend|growth|grew|increase|decrease|compare|share|percent|rank|per month|"
                       r"by month|monthly|revenue|sales|kitna|kitne|kitni|sabse)\b|%", re.I)
+NOTES_RE = re.compile(r"\b(notes?|files?|documents?|docs?|mention\w*|said|says|feedback|wrote|written|plan|why)\b", re.I)
 MEMORY_CMD = re.compile(r"^\s*(?:please\s+)?(?:remember|yaad\s+rakh(?:o|na)?|note\s+down|save\s+this)\b[\s:,-]*"
                         r"(?:that\s+|ki\s+)?(?P<fact>.+)$", re.I | re.S)
 TOOL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
@@ -217,6 +218,12 @@ class Brain:
             if sql_results:
                 user_content += ("\n\n---\nResults from the user's tables (SQL run by Manthan; these numbers are exact):\n"
                                  + "\n\n".join(sql_results))
+                extra = self._second_hop(question, trace, doc_hits) if has_docs else []
+                if extra:
+                    doc_hits = doc_hits + extra
+                    sources[:] = [dict(h.as_dict(), tag=f"S{i}") for i, h in enumerate(doc_hits, 1)]
+                    trace["evidence_texts"].extend(h.text for h in extra)
+                    emit({"type": "sources", "items": sources, "mode": self.searcher.last_mode})
             if has_docs:
                 user_content += "\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n" + (
                     self.passages_text(doc_hits) if doc_hits else "(no matching passages)")
@@ -278,6 +285,26 @@ class Brain:
             if len(covered) >= max(2, 0.6 * len(terms)):
                 return False
         return True
+
+    def _second_hop(self, question: str, trace: dict, doc_hits: list[Hit]) -> list[Hit]:
+        """When a question also asks about the notes, search them again for what the SQL found
+        (e.g. the top city), so the answer can connect the table to the documents."""
+        if not NOTES_RE.search(question):
+            return []
+        names: list[str] = []
+        for t in trace["tools"]:
+            rows = ((t.get("result") or {}).get("rows") or [])[:3] if t.get("ok") else []
+            for row in rows:
+                names += [str(v) for v in row if isinstance(v, str) and 1 < len(v) < 60]
+        if not names:
+            return []
+        seen = {h.chunk_id for h in doc_hits}
+        extra = []
+        for h in self.searcher.search(" ".join(dict.fromkeys(names)), k=4):
+            if h.kind == "doc" and h.chunk_id not in seen and len(extra) < 3:
+                extra.append(h)
+                seen.add(h.chunk_id)
+        return extra
 
     def _sql_first(self, model, question, tables, history, trace, emit, cancel, thinking_model) -> list[str]:
         system = SQL_SYSTEM.format(schema=schema_text(tables, self.settings.number_style),

@@ -62,12 +62,13 @@ class QueryResult:
                 "seconds": round(self.seconds, 3), "sql": self.sql}
 
     def as_text(self, max_rows: int = 30) -> str:
-        """Compact table for the language model."""
+        """Compact table for the language model: numbered rows, digits grouped (small models misread 3834512)."""
         if not self.rows:
             return "(no rows)"
-        lines = [" | ".join(self.columns)]
-        for row in self.rows[:max_rows]:
-            lines.append(" | ".join(_fmt_cell(v) for v in row))
+        numbered = len(self.rows) > 1
+        lines = [" | ".join((["#"] if numbered else []) + self.columns)]
+        for i, row in enumerate(self.rows[:max_rows], 1):
+            lines.append(" | ".join(([str(i)] if numbered else []) + [_fmt_cell(v) for v in row]))
         more = len(self.rows) - max_rows
         if more > 0 or self.truncated:
             lines.append(f"... ({'more than ' if self.truncated else ''}{len(self.rows)} rows in total; showing {min(max_rows, len(self.rows))})")
@@ -77,10 +78,16 @@ class QueryResult:
 def _fmt_cell(v) -> str:
     if v is None:
         return "NULL"
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return f"{v:,}"
     if isinstance(v, float):
         if v.is_integer() and abs(v) < 1e15:
-            return str(int(v))
-        return f"{v:.6g}" if abs(v) >= 1e6 or abs(v) < 1e-3 else f"{round(v, 4)}"
+            return f"{int(v):,}"
+        if abs(v) < 1e-3:
+            return f"{v:.6g}"
+        return f"{round(v, 4):,}"
     return str(v)
 
 

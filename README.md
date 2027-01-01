@@ -117,6 +117,17 @@ manthan models --pull-recommended
 manthan train export | import <file.gguf>
 ```
 
+## What the real model taught us
+
+The first CI run with a real Qwen3 1.7B was humbling, and useful. On document questions it was good (right passage, all four numbers verified, about 11 s). On table questions it often **never called SQL**. It answered "there is no data for Jaipur in March" (there was) and scored **1/6 on Pariksha**. Small models don't reliably decide to use tools by themselves.
+
+So Manthan no longer leaves that choice to the model. For any question that touches your tables, it:
+1. asks the model for **only the SQL**, in a strict JSON format;
+2. runs it, and repairs it once if DuckDB returns an error;
+3. gives the exact rows to the answer step.
+
+The number check still applies on top. The training export now teaches both steps (question → SQL, and SQL results → answer), using the exam's exact SQL. The website's live proof shows how the current version does.
+
 ## Speed and honesty
 
 A local model on a laptop CPU is slower than ChatGPT. Answers start after a few seconds and a number question takes two model calls (one to write SQL, one to answer). The CI panel on the [website](https://utsav16.github.io/-Manthan_Ai/) shows real timings, tokens per second and the Pariksha score of Qwen3 1.7B on GitHub's machines, updated on every change. Small models do make mistakes; that is why every answer shows its SQL, its sources and the number check, and why Pariksha exists.
