@@ -138,11 +138,13 @@ class Ollama:
         return vectors
 
     def chat_stream(self, model: str, messages: list[dict], *, tools: list[dict] | None = None,
-                    think: bool | None = None, options: dict | None = None,
+                    think: bool | None = None, options: dict | None = None, fmt: dict | str | None = None,
                     keep_alive: str = "30m", cancel: threading.Event | None = None) -> Iterator[dict]:
         payload: dict = {"model": model, "messages": messages, "stream": True, "keep_alive": keep_alive}
         if tools:
             payload["tools"] = tools
+        if fmt is not None:
+            payload["format"] = fmt  # JSON schema: the reply is forced to match it
         if think is not None:
             payload["think"] = think
         if options:

@@ -26,8 +26,8 @@ def test_table_question_uses_sql_and_checks_numbers(loaded, samples):
     kinds = [e["type"] for e in events]
     for k in ("status", "sources", "tool_start", "tool", "token", "verify", "done"):
         assert k in kinds
-    # the pre-tool text becomes a step, not part of the answer
-    assert "Let me check" not in res["content"]
+    assert tools[0].get("by") == "manthan"          # SQL-first: Manthan asked for the query itself
+    assert "Results from the user's tables" in loaded.ollama.calls[-1]["messages"][-1]["content"]
     msgs = loaded.store.messages(chat)
     assert [m["role"] for m in msgs] == ["user", "assistant"]
     assert msgs[1]["meta"]["trace"]["system"].startswith("You are Manthan")
@@ -62,9 +62,11 @@ def test_remember_command_needs_no_model(loaded):
     assert loaded.store.memories()[0]["text"] == "I manage the Jaipur outlet"
     loaded.brain.answer("What did the dairy say about milk prices?", save=False)
     assert "I manage the Jaipur outlet" in loaded.ollama.calls[-1]["messages"][0]["content"]
+    loaded.brain.answer("yaad rakho ki mujhe short answers pasand hain", save=False)
+    assert loaded.store.memories()[-1]["text"] == "mujhe short answers pasand hain"
     # a question starting with "remember" is a question, not a command
     loaded.brain.answer("Remember what the dairy said about prices?", save=False)
-    assert len(loaded.store.memories()) == 1
+    assert len(loaded.store.memories()) == 2
 
 
 def test_offline_answer_still_helps(loaded):
@@ -83,6 +85,8 @@ def test_missing_model_is_explained(loaded):
 
 
 def test_text_tool_calls_are_understood(loaded, samples):
+    loaded.ollama.sql_mode = "empty"   # test the model's own tool use, not SQL-first
+
     def script(messages, tools):
         if messages[-1]["role"] == "tool":
             value = messages[-1]["content"].splitlines()[1]
@@ -95,6 +99,7 @@ def test_text_tool_calls_are_understood(loaded, samples):
 
 
 def test_sql_error_is_fed_back(loaded):
+    loaded.ollama.sql_mode = "empty"
     state = {"n": 0}
 
     def script(messages, tools):
@@ -142,3 +147,29 @@ def test_feedback_example_is_reused(loaded):
     assert "An earlier answer the user marked as good" in loaded.ollama.calls[-1]["messages"][-1]["content"]
     pairs = loaded.store.feedback_pairs()
     assert pairs[0]["question"].startswith("What did the dairy") and json.dumps(pairs[0]["meta"])
+
+
+def test_sql_first_repairs_a_broken_query(loaded, samples):
+    replies = iter(['{"sql": "SELECT SUM(amount) FROM sales"}',
+                    '{"sql": "SELECT SUM(revenue) AS total FROM sales WHERE city = \'Mumbai\'"}'])
+    loaded.ollama.sql_script = lambda messages: {"content": next(replies)}
+    res = loaded.brain.answer("How much did Mumbai sell in total?", save=False)
+    assert [t["ok"] for t in res["meta"]["tools"]] == [False, True]
+    assert str(_truth_revenue(samples, "Mumbai")) in res["content"].replace(",", "")
+    sql_calls = [c for c in loaded.ollama.calls if c["fmt"]]
+    assert "That query failed" in sql_calls[1]["messages"][-1]["content"]
+
+
+def test_document_questions_skip_sql(loaded):
+    loaded.brain.answer("What are the opening hours in the staff handbook?", save=False)
+    assert not any(c["fmt"] for c in loaded.ollama.calls)
+
+
+def test_sql_reply_parsing():
+    from manthan.brain import _sql_from_reply
+
+    assert _sql_from_reply('{"sql": "SELECT 1"}') == "SELECT 1"
+    assert _sql_from_reply('{"sql": ""}') == ""
+    assert _sql_from_reply("Here:\n```sql\nSELECT 2\n```") == "SELECT 2"
+    assert _sql_from_reply("SELECT 3 FROM t") == "SELECT 3 FROM t"
+    assert _sql_from_reply("no idea") == ""

@@ -7,6 +7,7 @@ Embeddings are a deterministic bag-of-words hash, so search by meaning is testab
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 
@@ -70,9 +71,14 @@ class FakeOllama:
         return out
 
     # chat -----------------------------------------------------------------------
-    def chat_stream(self, model, messages, tools=None, think=None, options=None, keep_alive="30m", cancel=None):
-        self.calls.append({"model": model, "messages": [dict(m) for m in messages], "tools": tools, "think": think})
-        reply = self.script(messages, tools) if self.script else self._default(messages, tools)
+    def chat_stream(self, model, messages, tools=None, think=None, options=None, fmt=None, keep_alive="30m",
+                    cancel=None):
+        self.calls.append({"model": model, "messages": [dict(m) for m in messages], "tools": tools, "think": think,
+                           "fmt": fmt})
+        if fmt is not None:                       # the SQL-writing step (structured JSON reply)
+            reply = self.sql_script(messages) if self.sql_script else self._sql_reply(messages)
+        else:
+            reply = self.script(messages, tools) if self.script else self._default(messages, tools)
         text = reply.get("content", "")
         for i in range(0, len(text), 7):
             if cancel is not None and cancel.is_set():
@@ -84,9 +90,27 @@ class FakeOllama:
             final["tool_calls"] = reply["tool_calls"]
         yield {"message": final, "done": True, "eval_count": max(1, len(text) // 4), "eval_duration": 250_000_000}
 
+    sql_script = None
+    sql_mode = "auto"      # "auto" = write SQL for "total" questions, "empty" = never
+
+    def _sql_reply(self, messages):
+        question = messages[-1]["content"].lower()
+        if self.sql_mode == "empty" or "total" not in question:
+            return {"content": json.dumps({"sql": ""})}
+        return {"content": json.dumps({"sql": self._sql_for(messages)})}
+
     @staticmethod
     def _call(name, **args):
         return {"function": {"name": name, "arguments": args}}
+
+    @staticmethod
+    def _value_from_results(messages):
+        for m in reversed(messages):
+            if m["role"] == "user" and "Results from the user's tables" in m["content"]:
+                block = m["content"].split("Results from the user's tables", 1)[1]
+                after = block.split("```", 2)[2].strip().splitlines()
+                return after[1].split(" | ")[-1] if len(after) > 1 else None
+        return None
 
     def _default(self, messages, tools):
         last = messages[-1]
@@ -94,6 +118,12 @@ class FakeOllama:
         if last["role"] == "tool":
             first_line = last["content"].splitlines()
             value = first_line[1].split(" | ")[-1] if len(first_line) > 1 else "nothing"
+            return {"content": f"The total is {value} (from table sales)."}
+        value = self._value_from_results(messages)
+        if value is not None:
+            if self.hallucinate_once:
+                self.hallucinate_once = False
+                return {"content": "The total is 98,765,432."}
             return {"content": f"The total is {value} (from table sales)."}
         question = next(m["content"] for m in reversed(messages) if m["role"] == "user").split("\n\n---")[0]
         q = question.lower()

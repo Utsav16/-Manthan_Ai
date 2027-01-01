@@ -63,7 +63,7 @@ def tour():
         time.sleep(wait)
         if js.startswith("shot:"):
             out = SHOT / f"{js[5:]}.png"
-            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SHOT / "shot.ps1"),
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "window_shot.ps1"),
                             "-Out", str(out)], check=False)
             print("screenshot", out, flush=True)
             continue

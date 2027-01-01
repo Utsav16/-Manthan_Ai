@@ -48,6 +48,7 @@ h3 { margin: 0 0 6px; font-size: 18px; }
 .tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (prefers-color-scheme: dark) { .tab.on { color: #0f1226; } }
 .cmd { display: flex; gap: 8px; align-items: center; background: var(--code); border-radius: 10px; padding: 10px 10px 10px 14px; }
+.cmd[hidden], [hidden] { display: none !important; }
 .cmd code { flex: 1; font-size: 13.5px; overflow-x: auto; white-space: nowrap; }
 .copy { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 @media (prefers-color-scheme: dark) { .copy { color: #0f1226; } }

@@ -16,7 +16,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from manthan.brain import SQL_TIPS, SYSTEM, TOOL_CALC, TOOL_REMEMBER, TOOL_SEARCH, TOOL_SQL
+from manthan.brain import SQL_SYSTEM, SQL_TIPS, SYSTEM, TOOL_CALC, TOOL_REMEMBER, TOOL_SEARCH, TOOL_SQL
 from manthan.exam import make_questions
 from manthan.ollama import Ollama, find_ollama_binary
 from manthan.tables import QueryError, TableStore, schema_text
@@ -61,21 +61,40 @@ def system_prompt(store, settings) -> tuple[str, list[dict]]:
     return system, tools
 
 
+def sql_system_prompt(store, settings) -> str:
+    return SQL_SYSTEM.format(schema=schema_text(store.tables()[:8], settings.number_style),
+                             today=dt.date.today().strftime("%d %B %Y"))
+
+
 def export_dataset(store, tables: TableStore, settings, out_dir: Path, n_synthetic: int = 300) -> dict:
+    """Two kinds of examples, matching the two model calls Manthan makes:
+    * "sql":    question -> {"sql": ...}   (the step small models most need to learn)
+    * "answer": question + exact SQL results (+ passages) -> a short, grounded answer
+    They come from your feedback (👍 answers, corrections) and from exam questions with exact SQL."""
     out_dir.mkdir(parents=True, exist_ok=True)
     system, tools = system_prompt(store, settings)
+    sql_system = sql_system_prompt(store, settings)
     has_docs = any(f["kind"] == "doc" for f in store.files())
     records, n_feedback, n_synth = [], 0, 0
 
     for pair in store.feedback_pairs():
-        trace = (pair.get("meta") or {}).get("trace")
+        meta = pair.get("meta") or {}
+        trace = meta.get("trace")
         final = pair["correction"] if pair.get("correction") else (pair["answer"] if pair["rating"] > 0 else None)
         if not trace or not final:
             continue
         msgs = [{"role": "system", "content": trace.get("system") or system}] + _norm_messages(trace["messages"])
         msgs.append({"role": "assistant", "content": final})
-        records.append({"messages": msgs, "tools": tools, "source": "feedback"})
+        records.append({"messages": msgs, "tools": tools, "source": "feedback", "kind": "answer"})
         n_feedback += 1
+        if pair["rating"] > 0:  # a good answer means its SQL was good too
+            for t in meta.get("tools", []):
+                if t.get("by") == "manthan" and t.get("ok"):
+                    records.append({"messages": [{"role": "system", "content": sql_system},
+                                                 {"role": "user", "content": pair["question"]},
+                                                 {"role": "assistant", "content": json.dumps({"sql": t["args"]["sql"]})}],
+                                    "source": "feedback", "kind": "sql"})
+                    break
 
     questions = make_questions(tables, store.tables(), n=n_synthetic, seed=11, style=settings.number_style)
     for q in questions:
@@ -83,17 +102,17 @@ def export_dataset(store, tables: TableStore, settings, out_dir: Path, n_synthet
             res = tables.query(q.sql, max_rows=50)
         except QueryError:
             continue
-        user = q.question + ("\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n(no matching passages)"
-                             if has_docs else "")
-        msgs = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-            {"role": "assistant", "content": "", "tool_calls": [
-                {"type": "function", "function": {"name": "run_sql", "arguments": {"sql": q.sql}}}]},
-            {"role": "tool", "name": "run_sql", "content": res.as_text(30) + f"\n({len(res.rows)} rows)"},
-            {"role": "assistant", "content": q.answer_text},
-        ]
-        records.append({"messages": msgs, "tools": tools, "source": "exam"})
+        records.append({"messages": [{"role": "system", "content": sql_system},
+                                     {"role": "user", "content": q.question},
+                                     {"role": "assistant", "content": json.dumps({"sql": q.sql})}],
+                        "source": "exam", "kind": "sql"})
+        user = (q.question + "\n\n---\nResults from the user's tables (SQL run by Manthan; these numbers are exact):\n"
+                + f"```sql\n{q.sql}\n```\n{res.as_text(30)}\n({len(res.rows)} rows)"
+                + ("\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n(no matching passages)"
+                   if has_docs else ""))
+        records.append({"messages": [{"role": "system", "content": system}, {"role": "user", "content": user},
+                                     {"role": "assistant", "content": q.answer_text}],
+                        "tools": tools, "source": "exam", "kind": "answer"})
         n_synth += 1
 
     path = out_dir / "train.jsonl"

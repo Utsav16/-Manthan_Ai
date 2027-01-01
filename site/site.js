@@ -112,10 +112,11 @@
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) run(e.dataTransfer.files[0]); });
-  $("#sample-btn").addEventListener("click", async (e) => {
-    e.preventDefault();
+  async function runSample() {
     const r = await fetch("data/sample_sales.csv");
     const blob = await r.blob();
     run(new File([blob], "sample_sales.csv (made-up tea-stall chain)"));
-  });
+  }
+  $("#sample-btn").addEventListener("click", (e) => { e.preventDefault(); runSample(); });
+  if (location.hash === "#try-sample") { runSample(); $("#try").scrollIntoView(); }
 })();

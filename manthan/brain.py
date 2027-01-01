@@ -23,7 +23,7 @@ Today is {today}.
 
 How to answer:
 1. Use only the user's data: the passages in the message, the tables below (through run_sql) and tool results. If something is not there, say so plainly. Never invent numbers, names or dates.
-2. For any number from a table, call run_sql first. For arithmetic, call calculate. Never do maths in your head.
+2. "Results from the user's tables" (when given) are exact SQL results: base every number on them, name the table, and never say data is missing when they contain it. For anything else from a table, call run_sql. For arithmetic, call calculate. Never do maths in your head.
 3. Cite the passages you use like [S1]. When a number comes from SQL, name the table.
 4. Lead with the answer in one or two sentences, then the key evidence. Use a short list or a small markdown table when it helps. No filler, no repeating the question.
 5. Reply in the user's language (English, Hindi or Hinglish).
@@ -40,11 +40,25 @@ SQL_TIPS = """SQL tips (DuckDB): one SELECT per call; use the exact table and co
 DEEP_NOTE = ("\n7. Think carefully: make a short plan, get every number with the tools, "
              "then check your answer against the tool results before you write it.")
 
+SQL_SYSTEM = """You write ONE DuckDB SQL query that answers the user's question from the tables below.
+- Use only these tables and columns, with the exact names.
+- Text values: use the exact spelling shown in the examples, or ILIKE '%word%' when unsure.
+- Dates are DATE columns: filter with year(col) = 2025 AND month(col) = 3; group months with date_trunc('month', col).
+- Prefer a small result: an aggregate, or GROUP BY with ORDER BY and LIMIT 20.
+- If these tables cannot answer the question at all, reply with an empty sql.
+Reply only with JSON like {{"sql": "SELECT ..."}}
+
+{schema}
+
+Today is {today}."""
+SQL_FORMAT = {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"]}
+SQL_IN_TEXT = re.compile(r"```(?:sql)?\s*(.+?)```|((?:WITH|SELECT)\b.+)", re.I | re.S)
+
 QUANT_RE = re.compile(r"\b(how many|how much|total|sum|average|avg|mean|count|number of|top|highest|lowest|most|"
                       r"least|max|min|trend|growth|grew|increase|decrease|compare|share|percent|rank|per month|"
                       r"by month|monthly|revenue|sales|kitna|kitne|kitni|sabse)\b|%", re.I)
 MEMORY_CMD = re.compile(r"^\s*(?:please\s+)?(?:remember|yaad\s+rakh(?:o|na)?|note\s+down|save\s+this)\b[\s:,-]*"
-                        r"(?:that\s+)?(?P<fact>.+)$", re.I | re.S)
+                        r"(?:that\s+|ki\s+)?(?P<fact>.+)$", re.I | re.S)
 TOOL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 THINK_TAG = re.compile(r"<think>.*?</think>\s*", re.S)
 
@@ -177,11 +191,6 @@ class Brain:
             if tables else "There are no tables yet.",
         )
         has_docs = any(f["kind"] == "doc" for f in self.store.files())
-        user_content = question
-        if has_docs:
-            user_content += "\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n" + (
-                self.passages_text(doc_hits) if doc_hits else "(no matching passages)")
-        user_content += self.liked_example(question)
         tools = []
         if tables:
             tools.append(TOOL_SQL)
@@ -191,27 +200,42 @@ class Brain:
         tools.append(TOOL_REMEMBER)
         if not tools_ok:
             tools = []
-        messages = [{"role": "system", "content": system}] + history + [{"role": "user", "content": user_content}]
-
+        user_content = question
+        messages: list[dict] = []
         trace = {"tools": [], "sources": sources, "evidence_texts": [h.text for h in doc_hits],
                  "evidence_values": [], "rounds": 0, "tokens": 0, "eval_seconds": 0.0}
         options = {"num_ctx": int(self.settings.get("num_ctx")), "temperature": float(self.settings.get("temperature")),
                    "num_predict": 2048 if deep else 1024}
         think = (True if deep else False) if thinking_model else None
         try:
+            # 4. SQL first. Small models often do not decide to use tools, so for any question that
+            #    touches the tables Manthan asks for the query itself, runs it, and hands over the rows.
+            sql_results = []
+            if tables and self.looks_tabular(question, tables, doc_hits):
+                emit({"type": "status", "text": "Writing SQL for your tables…"})
+                sql_results = self._sql_first(model, question, tables, history, trace, emit, cancel, thinking_model)
+            if sql_results:
+                user_content += ("\n\n---\nResults from the user's tables (SQL run by Manthan; these numbers are exact):\n"
+                                 + "\n\n".join(sql_results))
+            if has_docs:
+                user_content += "\n\n---\nPassages from the user's files (cite as [S1], [S2] …):\n" + (
+                    self.passages_text(doc_hits) if doc_hits else "(no matching passages)")
+            user_content += self.liked_example(question)
+            messages = [{"role": "system", "content": system}] + history + [{"role": "user", "content": user_content}]
             emit({"type": "status", "text": "Thinking…" if deep else "Writing…"})
             final = self._run_rounds(model, messages, tools, think, options, trace, emit, cancel,
                                      max_rounds=6 if deep else 4)
-            # 4. Guard: numbers from tables must come from SQL.
+            # 5. Guard: every number must come from the data.
             check = self._verify(final, question, trace, use_memory)
             sql_used = any(t["name"] == "run_sql" and t["ok"] for t in trace["tools"])
-            needs_fix = check["unverified"] and (deep or (tables and not sql_used and QUANT_RE.search(question)))
+            needs_fix = check["unverified"] and (deep or sql_results or (tables and not sql_used and QUANT_RE.search(question)))
             if needs_fix and not cancel.is_set():
                 emit({"type": "status", "text": "Double-checking the numbers…"})
                 emit({"type": "redo"})
                 nudge = ("These numbers in your answer are not in the data or the tool results: "
-                         + ", ".join(check["unverified"][:8])
-                         + (". Use run_sql to get the real numbers, " if tables else ". ")
+                         + ", ".join(check["unverified"][:8]) + ". "
+                         + ("Use only the numbers in the SQL results above (or run_sql again), "
+                            if sql_results else "Use run_sql to get the real numbers, " if tables else "")
                          + "then write the corrected final answer.")
                 messages += [{"role": "assistant", "content": final}, {"role": "user", "content": nudge}]
                 final = self._run_rounds(model, messages, tools, think, options, trace, emit, cancel, max_rounds=3)
@@ -233,6 +257,55 @@ class Brain:
                 "trace": {"system": system, "user": user_content, "messages": _strip_system(messages)},
                 "tokens": trace["tokens"], "eval_seconds": round(trace["eval_seconds"], 2), "rounds": trace["rounds"]}
         return self._finish(chat_id, save, final, meta, started, emit, model)
+
+    # ---- SQL first ------------------------------------------------------------------------
+    def looks_tabular(self, question: str, tables: list[dict], doc_hits: list[Hit]) -> bool:
+        """Cheap test: is this question (also) about the tables?"""
+        if QUANT_RE.search(question):
+            return True
+        terms = _stems(question)
+        vocab: set[str] = set()
+        for t in tables:
+            vocab |= _stems(t["name"])
+            for c in t["columns"]:
+                vocab |= _stems(c["name"] + " " + str(c.get("original") or ""))
+                for e in c.get("examples") or []:
+                    vocab |= _stems(str(e))
+        if not terms & vocab:
+            return False
+        if doc_hits:  # a passage that already covers most of the question means it is a document question
+            covered = terms & _stems(doc_hits[0].header + " " + doc_hits[0].text)
+            if len(covered) >= max(2, 0.6 * len(terms)):
+                return False
+        return True
+
+    def _sql_first(self, model, question, tables, history, trace, emit, cancel, thinking_model) -> list[str]:
+        system = SQL_SYSTEM.format(schema=schema_text(tables, self.settings.number_style),
+                                   today=dt.date.today().strftime("%d %B %Y"))
+        msgs = [{"role": "system", "content": system}] + history[-2:] + [{"role": "user", "content": question}]
+        options = {"num_ctx": int(self.settings.get("num_ctx")), "temperature": 0, "num_predict": 400}
+        results: list[str] = []
+        for attempt in range(2):
+            content = ""
+            for chunk in self.ollama.chat_stream(model, msgs, think=False if thinking_model else None,
+                                                 options=options, fmt=SQL_FORMAT, cancel=cancel):
+                content += (chunk.get("message") or {}).get("content") or ""
+                if chunk.get("done"):
+                    trace["tokens"] += int(chunk.get("eval_count") or 0)
+                    trace["eval_seconds"] += (chunk.get("eval_duration") or 0) / 1e9
+            sql = _sql_from_reply(content)
+            if not sql:
+                return results
+            text, record = self._run_tool("run_sql", {"sql": sql}, trace, emit)
+            record["by"] = "manthan"
+            trace["tools"].append(record)
+            if record["ok"]:
+                results.append(f"```sql\n{record['result']['sql']}\n```\n{text}")
+                return results
+            msgs += [{"role": "assistant", "content": content},
+                     {"role": "user", "content": f"That query failed: {record.get('error')}. "
+                                                 f"Write a corrected query using only the tables and columns listed."}]
+        return results
 
     # ---- tool loop -----------------------------------------------------------------------
     def _run_rounds(self, model, messages, tools, think, options, trace, emit, cancel, max_rounds: int) -> str:
@@ -377,6 +450,31 @@ class Brain:
         public_meta = {k: v for k, v in meta.items() if k != "trace"}
         emit({"type": "done", "message_id": mid, "content": text, "meta": public_meta})
         return {"message_id": mid, "content": text, "meta": meta}
+
+
+def _stems(text: str) -> set[str]:
+    """Words for rough matching: file names split at _ . -, plurals and -ing/-ed endings dropped."""
+    out = set()
+    for w in query_terms(re.sub(r"[_.\-]+", " ", text), limit=10_000):
+        for suffix in ("ing", "ed", "es", "s"):
+            if len(w) > len(suffix) + 3 and w.endswith(suffix):
+                w = w[: -len(suffix)]
+                break
+        out.add(w)
+    return out
+
+
+def _sql_from_reply(content: str) -> str:
+    """The SQL from a JSON reply like {"sql": "..."}; falls back to a ```sql block or a bare SELECT."""
+    content = (content or "").strip()
+    try:
+        data = json.loads(content)
+        if isinstance(data, dict):
+            return str(data.get("sql") or "").strip()
+    except ValueError:
+        pass
+    m = SQL_IN_TEXT.search(content)
+    return (m.group(1) or m.group(2)).strip() if m else ""
 
 
 def _text_tool_calls(content: str) -> list[dict]:
