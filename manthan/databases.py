@@ -612,7 +612,7 @@ class QueryRouter:
     def query(self, sql: str, max_rows: int = 200, timeout: float = 20.0, trusted: bool = False,
               who: str = "manthan") -> QueryResult:
         clean = sql
-        engine, source = self.tables, "files"
+        engine, source = self.tables, self._intended_source(sql)
         try:
             clean = strip_sql(sql)
             refs, ctes, funcs = sql_references(clean)
@@ -629,6 +629,7 @@ class QueryRouter:
                                  ". Use only the tables listed.")
             if len(db_ids) > 1 or (db_ids and names - set(owners)):
                 raise QueryError("One query can use one database at a time (no joins across sources).")
+            source = "files"
             if db_ids:
                 db_id = db_ids.pop()
                 engine = self.databases.engine(db_id)
@@ -639,6 +640,15 @@ class QueryRouter:
         except QueryError as exc:
             self._audit(who, source, clean, False, 0, 0.0, str(exc))
             raise
+
+    def _intended_source(self, sql: str) -> str:
+        """For the log when a query is refused before routing: which database did it aim at?"""
+        low = sql.lower()
+        if self.databases:
+            for db_id, eng in list(self.databases.engines.items()):
+                if eng.alias in low or any(re.search(rf"\b{re.escape(v)}\b", low) for v in eng.views):
+                    return f"database:{self.databases.config(db_id).name}"
+        return "files"
 
     def scalar(self, sql: str):
         res = self.query(sql, max_rows=1, trusted=True, who="internal")

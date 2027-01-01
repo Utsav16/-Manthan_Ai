@@ -166,13 +166,14 @@
     const ready = st.chat_ready, up = st.ollama && st.ollama.up;
     const cls = ready ? "ok" : up ? "warn" : "bad";
     const label = ready ? shortModel(st.chat_model) : up ? "model not downloaded" : "AI offline";
-    bar.append(
+    bar.append(...[
       h("div", { class: "title", text: chat ? chat.title : "Manthan" }),
       chat ? h("button", { class: "icon-btn", title: "Export this chat as Markdown", "aria-label": "Export chat", on: { click: async () => {
         const r = await call("export_chat", chat.id); if (r && r.path) toast("Saved " + r.path); } } }, icon("copy")) : null,
       h("button", { class: "chip", title: "Model settings", on: { click: () => openSettings("model") } }, h("span", { class: "dot " + cls }), label),
       h("button", { class: "icon-btn" + (S.panelOpen ? " on" : ""), title: "Ratna & Vish panel", "aria-label": "Toggle findings panel",
-        on: { click: () => { S.panelOpen = !S.panelOpen; $("#insights").classList.toggle("open", S.panelOpen); renderTopbar(); } } }, icon("panel")));
+        on: { click: () => { S.panelOpen = !S.panelOpen; $("#insights").classList.toggle("open", S.panelOpen); renderTopbar(); } } }, icon("panel")),
+    ].filter(Boolean));   // Element.append(null) would print the text "null"
   }
   const shortModel = (m) => String(m || "").replace("-instruct-2507-q4_K_M", "").replace(":latest", "");
 

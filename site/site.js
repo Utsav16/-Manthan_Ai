@@ -19,7 +19,9 @@
   /* screenshots (shown only if present) */
   const SHOTS = [["img/answer.png", "A number question: the SQL it ran, the result, and the number checked against the data."],
     ["img/findings.png", "A ranking answered with SQL and a chart. The lowercase “delhi” bar is a real data problem that Vish flags."],
-    ["img/dark.png", "Dark theme: a question about notes, answered from the cited passage."]];
+    ["img/dark.png", "Dark theme: a question about notes, answered from the cited passage."],
+    ["img/db_privacy.png", "Connect a database: tick tables and choose Show, Mask or Hide per column (made-up shop database)."],
+    ["img/query_log.png", "The query log: every AI query, allowed or refused, with the database it ran on."]];
   (async () => {
     const grid = $("#shot-grid");
     let any = false;

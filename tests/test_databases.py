@@ -98,6 +98,9 @@ def test_sqlite_database_is_read_only_masked_and_allowlisted(core, shop):
     log = [json.loads(line) for line in (core.home / "logs" / "queries.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(e["ok"] and e["source"] == "database:shop" for e in log)
     assert sum(1 for e in log if not e["ok"]) >= 8
+    refused = {e["sql"]: e["source"] for e in log if not e["ok"]}
+    assert refused["DELETE FROM shop__orders"] == "database:shop"            # logged against the database it aimed at
+    assert refused[f"SELECT * FROM {alias}.main.customers"] == "database:shop"
     names = {t["name"] for t in core.store.tables()}
     assert {"shop__customers", "shop__orders"} <= names and "shop__secrets_internal" not in names
     assert [i for i in core.store.insights() if i["table_name"] == "shop__orders"]       # Ratna & Vish ran

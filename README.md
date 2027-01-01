@@ -136,6 +136,17 @@ PostgreSQL and MySQL need a small DuckDB connector that downloads once, the firs
 <p align="center"><img src="site/img/findings.png" width="860" alt="A ranking answered with SQL and a chart, with data problems listed on the right"></p>
 <p align="center"><sub>A ranking answered with SQL and a chart. The lowercase "delhi" bar is a real data problem, and Vish lists it on the right.</sub></p>
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Choose what the AI may see: tick tables, and for each column Show, Mask or Hide](site/img/db_privacy.png) | ![The query log: every AI query, allowed or refused, with where it ran](site/img/query_log.png) |
+| **Connect a database:** tick tables, and for each column choose Show, Mask or Hide. Email and phone start masked, password_hash hidden. | **Query log:** every SQL query the AI wrote, allowed or refused, with the database it ran on. These are example queries. |
+| ![Your data: folders and a connected database, read-only](site/img/db_sources.png) | ![Dark theme: a question about notes answered from the cited passage](site/img/dark.png) |
+| **Your data:** a folder and a connected SQLite database, read-only and kept out of training exports. | **Dark theme:** a real answer from Qwen3 1.7B (recorded by CI) about the supplier's notes, citing the passage. |
+
+The database screenshots use a made-up SQLite shop database.
+
 ## Privacy and safety
 
 - Files, index, chats and memory stay on your computer (`~/.manthan`). There are no accounts and no telemetry.
