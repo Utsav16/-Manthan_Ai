@@ -1,6 +1,6 @@
 {
-  "commit": "0d064996713cc737878c4cdb8979d9228944abea",
-  "run_url": "https://github.com/Utsav16/-Manthan_Ai/actions/runs/53183954860",
+  "commit": "f741ec55f2b19cfd0e86faec2f36133208431039",
+  "run_url": "https://github.com/Utsav16/-Manthan_Ai/actions/runs/53182220317",
   "runs": [
     {
       "offline": false,
@@ -8,12 +8,12 @@
       "embed_model": "nomic-embed-text",
       "os": "Darwin 25.6.0",
       "python": "3.12.10",
-      "started": "2027-01-01 18:56 UTC",
+      "started": "2027-01-01 18:58 UTC",
       "questions": [
         {
           "kind": "table",
           "question": "What was the total revenue in Jaipur in March 2025?",
-          "answer": "The total revenue in Jaipur for March 2025 was **$5,340**, as calculated from the sales data where the date is '2025-03-01' and the city is 'Jaipur' [S1]. \n\nKey evidence:  \n```sql\nSELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur';\n```\nResult: `5,340`",
+          "answer": "The total revenue in Jaipur for March 2025 was **$5,340**. This is derived from the SQL query that sums the `revenue` column in the `sales` table where the `date` is '2025-03-01' and the `city` is 'Jaipur' [S1]. \n\n**Key evidence:**  \n```sql\nSELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur'\n```\nResult: `5,340` (1 row)",
           "correct": false,
           "expected": 141900,
           "sql": [
@@ -35,23 +35,24 @@
             "ok": true
           },
           "sources": [],
-          "seconds": 141.42,
+          "seconds": 146.5,
           "tok_per_s": 2.5,
           "search_mode": "hybrid"
         },
         {
           "kind": "document",
           "question": "What did the dairy supplier say about milk prices?",
-          "answer": "The dairy supplier mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting at ₹62 per litre, and expect the new price to hold until March 2026 [S1]. \n\nThe key evidence is from the passage [S1], which states that Raju mentioned the price increase and the reason for it.",
+          "answer": "The dairy supplier mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting from ₹62 to ₹66 per litre. This increase is attributed to higher fodder costs due to a weak monsoon. The new price is expected to remain stable until March 2026 [S1]. \n\nThe key evidence is from [S1], which provides the details about the price increase and the reason for it.",
           "correct": true,
           "expected": null,
           "sql": [],
           "tools": [],
           "verify": {
-            "checked": 2,
+            "checked": 3,
             "found": [
               "₹4",
-              "₹62"
+              "₹62",
+              "₹66"
             ],
             "derived": [],
             "unverified": [],
@@ -63,14 +64,14 @@
             "diwali_plan_2025.md",
             "staff_handbook.docx"
           ],
-          "seconds": 76.98,
-          "tok_per_s": 1.6,
+          "seconds": 63.91,
+          "tok_per_s": 2.5,
           "search_mode": "hybrid"
         },
         {
           "kind": "mixed",
           "question": "Which city brings the most revenue, and is there anything in my notes about that city?",
-          "answer": "The city that brings the most revenue is Delhi with a total revenue of Rs 3,837,728. From the user's notes, there is no mention of any city specifically related to the revenue data. However, from the passage [S3], we can see that Delhi has a lease agreement with a monthly rent of Rs 85,000, and the lease ends on 31 December 2027.",
+          "answer": "The city that brings the most revenue is Delhi with a total revenue of Rs 3,837,728. From the user's notes, there is no mention of any city specifically related to the revenue data. However, from the passage [S3], we can see that Delhi has a lease summary with a monthly rent of Rs 85,000 and a security deposit of Rs 5,10,000.",
           "correct": true,
           "expected": null,
           "sql": [
@@ -83,10 +84,11 @@
             }
           ],
           "verify": {
-            "checked": 2,
+            "checked": 3,
             "found": [
               "Rs 3,837,728",
-              "Rs 85,000"
+              "Rs 85,000",
+              "Rs 5,10,000"
             ],
             "derived": [],
             "unverified": [],
@@ -98,19 +100,19 @@
             "delhi_lease_summary.pdf",
             "README.txt"
           ],
-          "seconds": 104.41,
-          "tok_per_s": 2.6,
+          "seconds": 86.93,
+          "tok_per_s": 2.8,
           "search_mode": "hybrid"
         }
       ],
       "ollama_version": "0.40.22",
       "index_seconds": 0.5,
       "embedded": 16,
-      "embed_seconds": 6.0,
+      "embed_seconds": 6.5,
       "exam": {
         "score": 4,
         "total": 6,
-        "seconds": 279.4,
+        "seconds": 210.7,
         "model": "qwen3:1.7b",
         "results": [
           {
@@ -119,16 +121,16 @@
             "kind": "number",
             "answer": "The total cups in July 2025 was 1,292. This was obtained by summing the `cups` column from the `sales` table where the `date` is '2025-07-01'.",
             "correct": false,
-            "seconds": 43.6,
+            "seconds": 36.5,
             "used_sql": true
           },
           {
             "question": "Which City has the highest total Rent?",
             "expected": "Mumbai",
             "kind": "text",
-            "answer": "The city with the highest total rent is Mumbai, with a total rent of 1,369,500. This is supported by the SQL result showing Mumbai as the top entry in the sorted list of cities by total rent [S1].",
+            "answer": "The city with the highest total rent is Mumbai, with a total rent of 1,369,500. This is supported by the SQL result showing Mumbai as the first entry in the sorted list of cities by total rent in descending order. \n\n| city | total_rent |\n|------|------------|\n| Mumbai | 1,369,500  |",
             "correct": true,
-            "seconds": 55.0,
+            "seconds": 48.0,
             "used_sql": true
           },
           {
@@ -137,7 +139,7 @@
             "kind": "number",
             "answer": "There are 1,452 rows in the `sales` table where the `city` is 'Delhi'.",
             "correct": true,
-            "seconds": 37.0,
+            "seconds": 28.2,
             "used_sql": true
           },
           {
@@ -146,7 +148,7 @@
             "kind": "number",
             "answer": "The average rent per row in the expenses table is approximately 79,768.60. This was calculated by taking the average of the 'rent' column from the expenses table [S1].",
             "correct": true,
-            "seconds": 44.9,
+            "seconds": 30.3,
             "used_sql": true
           },
           {
@@ -155,7 +157,7 @@
             "kind": "month",
             "answer": "The query returned no rows, indicating that there is no data available for the previous month's total revenue. Therefore, we cannot determine the highest revenue month based on the provided data.",
             "correct": false,
-            "seconds": 52.7,
+            "seconds": 36.3,
             "used_sql": true
           },
           {
@@ -164,7 +166,7 @@
             "kind": "number",
             "answer": "The total milk for City Bengaluru is 187,956. This was calculated by summing up the milk values from the `expenses` table where the city is 'Bengaluru'.",
             "correct": true,
-            "seconds": 46.2,
+            "seconds": 31.5,
             "used_sql": true
           }
         ]
@@ -177,12 +179,12 @@
       "embed_model": "nomic-embed-text",
       "os": "Linux 7.0.0-1024-azure",
       "python": "3.12.16",
-      "started": "2027-01-01 18:57 UTC",
+      "started": "2027-01-01 18:42 UTC",
       "questions": [
         {
           "kind": "table",
           "question": "What was the total revenue in Jaipur in March 2025?",
-          "answer": "The total revenue in Jaipur for March 2025 was **$5,340**. This is derived from the SQL query that sums the `revenue` column in the `sales` table where the date is '2025-03-01' and the city is 'Jaipur' [S1]. \n\nKey evidence:  \n- SQL result: `sum(revenue) = 5,340` [S1]  \n- Date: March 1, 2025, and city: Jaipur [S1]",
+          "answer": "The total revenue in Jaipur for March 2025 was **5,340**. This result comes from the SQL query:  \n`SELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur'` [S1].",
           "correct": false,
           "expected": 141900,
           "sql": [
@@ -197,21 +199,21 @@
           "verify": {
             "checked": 1,
             "found": [
-              "$5,340"
+              "5,340"
             ],
             "derived": [],
             "unverified": [],
             "ok": true
           },
           "sources": [],
-          "seconds": 28.08,
-          "tok_per_s": 15.2,
+          "seconds": 16.59,
+          "tok_per_s": 15.1,
           "search_mode": "hybrid"
         },
         {
           "kind": "document",
           "question": "What did the dairy supplier say about milk prices?",
-          "answer": "The dairy supplier, Sundar Dairy Co-op, mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting at ₹62 per litre, and expect the new price to hold until March 2026 [S1]. \n\nThe key evidence is from the passage [S1], which states that Raju mentioned the price increase and the reason for it.",
+          "answer": "The dairy supplier, Sundar Dairy Co-op, mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting at ₹62 per litre, and expect the new price to hold until March 2026 [S1]. \n\nThis information is provided in the document \"supplier_call_2025-07-28.md\" [S1].",
           "correct": true,
           "expected": null,
           "sql": [],
@@ -232,8 +234,8 @@
             "diwali_plan_2025.md",
             "staff_handbook.docx"
           ],
-          "seconds": 20.88,
-          "tok_per_s": 14.3,
+          "seconds": 21.51,
+          "tok_per_s": 13.8,
           "search_mode": "hybrid"
         },
         {
@@ -266,8 +268,8 @@
             "delhi_lease_summary.pdf",
             "README.txt"
           ],
-          "seconds": 26.21,
-          "tok_per_s": 15.0,
+          "seconds": 25.91,
+          "tok_per_s": 15.2,
           "search_mode": "hybrid"
         }
       ],
@@ -278,25 +280,25 @@
       "exam": {
         "score": 6,
         "total": 6,
-        "seconds": 105.0,
+        "seconds": 106.1,
         "model": "qwen3:1.7b",
         "results": [
           {
             "question": "What was the total Cups in July 2025?",
             "expected": 40344,
             "kind": "number",
-            "answer": "The total number of cups sold in July 2025 is 40,344.",
+            "answer": "The total cups sold in July 2025 was 40,344.",
             "correct": true,
-            "seconds": 12.6,
+            "seconds": 12.5,
             "used_sql": true
           },
           {
             "question": "Which City has the highest total Rent?",
             "expected": "Mumbai",
             "kind": "text",
-            "answer": "The city with the highest total rent is Mumbai, with a total rent of 1,369,500. This is supported by the SQL result showing Mumbai as the first entry in the sorted list of cities by total rent [S1].",
+            "answer": "The city with the highest total rent is Mumbai, with a total rent of 1,369,500. This is supported by the SQL result showing Mumbai as the top city in the list [S1].",
             "correct": true,
-            "seconds": 18.9,
+            "seconds": 18.7,
             "used_sql": true
           },
           {
@@ -305,25 +307,25 @@
             "kind": "number",
             "answer": "There are 1,452 rows in the `sales` table where the `city` is 'Delhi'.",
             "correct": true,
-            "seconds": 15.5,
+            "seconds": 15.2,
             "used_sql": true
           },
           {
             "question": "What is the average Rent per row in expenses?",
             "expected": 79768.6,
             "kind": "number",
-            "answer": "The average rent per row in the expenses table is approximately 79,768.60. This was calculated by taking the average of the 'rent' column from the expenses table [S1].",
+            "answer": "The average rent per row in the expenses table is **79,768.60**. This was calculated by taking the average of the 'rent' column from the expenses table [S1].",
             "correct": true,
-            "seconds": 16.1,
+            "seconds": 16.2,
             "used_sql": true
           },
           {
             "question": "In which month was the total Revenue (₹) highest?",
             "expected": "2025-12-01",
             "kind": "month",
-            "answer": "The total revenue was highest in December 2025, with a revenue of ₹1,182,658. This is supported by the SQL result showing the highest revenue in December 2025 [S1].",
+            "answer": "The total revenue was highest in December 2025, with a value of ₹1,182,658. This is supported by the SQL result showing the highest revenue in December 2025. \n\nKey evidence: The SQL query shows that the highest revenue is ₹1,182,658 for December 2025.",
             "correct": true,
-            "seconds": 26.5,
+            "seconds": 28.5,
             "used_sql": true
           },
           {
@@ -332,7 +334,7 @@
             "kind": "number",
             "answer": "The total milk for City Bengaluru is 187,956.",
             "correct": true,
-            "seconds": 15.4,
+            "seconds": 15.1,
             "used_sql": true
           }
         ]
@@ -345,12 +347,12 @@
       "embed_model": "nomic-embed-text",
       "os": "Windows 2025Server",
       "python": "3.12.10",
-      "started": "2027-01-01 18:58 UTC",
+      "started": "2027-01-01 18:44 UTC",
       "questions": [
         {
           "kind": "table",
           "question": "What was the total revenue in Jaipur in March 2025?",
-          "answer": "The total revenue in Jaipur for March 2025 was **$5,340**. This was calculated by summing the `revenue` column from the `sales` table where the `date` is '2025-03-01' and the `city` is 'Jaipur' [S1]. \n\n```sql\nSELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur';\n```",
+          "answer": "The total revenue in Jaipur for March 2025 was **$5,340**. This is derived from the SQL query result where the sales data for March 1, 2025, in Jaipur was summed up. \n\nKey evidence:  \n```sql\nSELECT SUM(revenue) FROM sales WHERE date = '2025-03-01' AND city = 'Jaipur';\n```\nResult: `5,340` [1 row]",
           "correct": false,
           "expected": 141900,
           "sql": [
@@ -372,23 +374,24 @@
             "ok": true
           },
           "sources": [],
-          "seconds": 21.32,
-          "tok_per_s": 19.0,
+          "seconds": 26.5,
+          "tok_per_s": 14.7,
           "search_mode": "hybrid"
         },
         {
           "kind": "document",
           "question": "What did the dairy supplier say about milk prices?",
-          "answer": "The dairy supplier mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting at ₹62 per litre, and this new price is expected to hold until March 2026 [S1]. \n\nThe key evidence is from the passage [S1], which states that Raju mentioned the price increase and the reason for it.",
+          "answer": "The dairy supplier, Sundar Dairy Co-op, mentioned that milk prices will increase by ₹4 per litre from 1 August 2025, starting from ₹62 to ₹66 per litre. This increase is attributed to higher fodder costs due to a weak monsoon. The new price is expected to remain stable until March 2026 [S1]. \n\nThe key evidence is from [S1], which provides the details about the price increase and the reason behind it.",
           "correct": true,
           "expected": null,
           "sql": [],
           "tools": [],
           "verify": {
-            "checked": 2,
+            "checked": 3,
             "found": [
               "₹4",
-              "₹62"
+              "₹62",
+              "₹66"
             ],
             "derived": [],
             "unverified": [],
@@ -400,8 +403,8 @@
             "diwali_plan_2025.md",
             "staff_handbook.docx"
           ],
-          "seconds": 15.46,
-          "tok_per_s": 18.0,
+          "seconds": 17.81,
+          "tok_per_s": 15.7,
           "search_mode": "hybrid"
         },
         {
@@ -434,19 +437,19 @@
             "delhi_lease_summary.pdf",
             "README.txt"
           ],
-          "seconds": 19.96,
-          "tok_per_s": 19.0,
+          "seconds": 19.91,
+          "tok_per_s": 19.5,
           "search_mode": "hybrid"
         }
       ],
       "ollama_version": "0.40.26",
-      "index_seconds": 1.1,
+      "index_seconds": 1.5,
       "embedded": 16,
-      "embed_seconds": 2.5,
+      "embed_seconds": 3.0,
       "exam": {
         "score": 4,
         "total": 6,
-        "seconds": 75.6,
+        "seconds": 74.4,
         "model": "qwen3:1.7b",
         "results": [
           {
@@ -482,7 +485,7 @@
             "kind": "number",
             "answer": "The average rent per row in the expenses table is approximately 79,768.60. This was calculated by taking the average of the 'rent' column from the expenses table [S1].",
             "correct": true,
-            "seconds": 12.3,
+            "seconds": 12.5,
             "used_sql": true
           },
           {
@@ -491,7 +494,7 @@
             "kind": "month",
             "answer": "The query returned no rows, indicating that there is no data available for the last month to calculate the total revenue. Therefore, we cannot determine the month with the highest revenue based on the provided data.",
             "correct": false,
-            "seconds": 15.1,
+            "seconds": 14.3,
             "used_sql": true
           },
           {
@@ -500,7 +503,7 @@
             "kind": "number",
             "answer": "The total milk for City Bengaluru is NULL. This indicates that there is no data available for the specified criteria.",
             "correct": false,
-            "seconds": 13.0,
+            "seconds": 12.6,
             "used_sql": true
           }
         ]
