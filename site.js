@@ -47,6 +47,10 @@
       body.textContent = "The first real-model run is still in progress on GitHub. This section fills in by itself when it finishes.";
       return;
     }
+    if (!data.runs || !data.runs.length) {
+      body.textContent = "The latest real-model run is still in progress on GitHub. This section fills in by itself when it finishes.";
+      return;
+    }
     body.textContent = "";
     const runs = el("div", "runs");
     for (const run of data.runs || []) {
